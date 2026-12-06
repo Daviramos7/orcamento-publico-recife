@@ -177,6 +177,7 @@ Visitante ─► Streamlit Community Cloud ── app + API FastAPI + agente (no
 | `GET /receitas/itens?busca=IPTU` | receita específica, com siglas (IPTU, ISS, FPM, FUNDEB…) |
 | `GET /receitas/evolucao-mensal` | arrecadação mês a mês com variação e acumulado |
 | `GET /comparativo/receita-despesa` | receita × despesa e saldo, sem intraorçamentárias por padrão |
+| `GET /documentos/busca?q=` | busca trechos da LOA 2023 (texto da lei, artigos, regras e dotações publicadas) |
 
 Medidas de despesa são whitelisted (`empenhado | liquidado | pago`) e injetadas com
 `psycopg.sql.Identifier`, então não tem SQL injection por parâmetro.

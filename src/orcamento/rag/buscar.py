@@ -1,18 +1,20 @@
 """Busca híbrida (vetorial + full-text em português via RRF) sobre os chunks do schema rag."""
 import argparse
 from collections.abc import Hashable, Sequence
-from dataclasses import dataclass, replace
-import re
+from dataclasses import replace
 from typing import Literal, TypeVar
 
 from llama_index.core import VectorStoreIndex
 from llama_index.core.base.embeddings.base import BaseEmbedding
 from llama_index.core.schema import BaseNode
-from llama_index.core.vector_stores.types import VectorStoreQuery, VectorStoreQueryMode
 from llama_index.vector_stores.postgres import PGVectorStore
+import psycopg
 
+from orcamento.config import dsn
 from orcamento.rag import DIMENSAO_EMBEDDING, SCHEMA, TABELA
 from orcamento.rag.store import criar_embedder, criar_vector_store
+from orcamento.rag.texto import buscar_texto_com_ids
+from orcamento.rag.tipos import ResultadoBusca, citar, formatar_trecho
 
 MODOS_BUSCA = ("hibrido", "vetor", "texto")
 ModoBusca = Literal["hibrido", "vetor", "texto"]
@@ -20,15 +22,16 @@ RRF_K_PADRAO = 60
 
 T = TypeVar("T", bound=Hashable)
 
-
-@dataclass(frozen=True)
-class ResultadoBusca:
-    score: float
-    documento: str
-    titulo: str
-    pagina: int
-    url: str
-    trecho: str
+__all__ = [
+    "MODOS_BUSCA",
+    "ModoBusca",
+    "RRF_K_PADRAO",
+    "ResultadoBusca",
+    "buscar",
+    "citar",
+    "formatar_trecho",
+    "rrf",
+]
 
 
 def rrf(listas: Sequence[Sequence[T]], k: int = RRF_K_PADRAO) -> list[tuple[T, float]]:
@@ -87,25 +90,14 @@ def _buscar_vetor(
 
 
 def _buscar_texto(
-    store: PGVectorStore,
     pergunta: str,
     k: int,
+    *,
+    schema: str = SCHEMA,
+    tabela: str = TABELA,
 ) -> list[tuple[str, ResultadoBusca]]:
-    if not re.search(r"\w", pergunta):
-        return []
-    consulta = VectorStoreQuery(
-        query_str=pergunta,
-        mode=VectorStoreQueryMode.SPARSE,
-        sparse_top_k=k,
-    )
-    resposta = store.query(consulta)
-    nodes = resposta.nodes or []
-    similarities = resposta.similarities or [0.0] * len(nodes)
-    ids = resposta.ids or [node.node_id for node in nodes]
-    return [
-        (str(node_id), _node_para_resultado(node, float(score or 0.0)))
-        for node_id, node, score in zip(ids, nodes, similarities)
-    ]
+    with psycopg.connect(dsn()) as conn:
+        return buscar_texto_com_ids(conn, pergunta, k, schema=schema, tabela=tabela)
 
 
 def buscar(
@@ -125,23 +117,22 @@ def buscar(
     if k <= 0:
         return []
 
+    if modo == "texto":
+        return [res for _, res in _buscar_texto(pergunta, k, schema=schema, tabela=tabela)]
+
     store = criar_vector_store(
         schema=schema,
         tabela=tabela,
         embed_dim=embed_dim,
         perform_setup=False,
     )
-
-    if modo == "texto":
-        return [res for _, res in _buscar_texto(store, pergunta, k)]
-
     embedder = embed_model or criar_embedder()
     if modo == "vetor":
         return [res for _, res in _buscar_vetor(store, pergunta, k, embedder)]
 
     limite_candidatos = max(k * 4, 20)
     res_vetor = _buscar_vetor(store, pergunta, limite_candidatos, embedder)
-    res_texto = _buscar_texto(store, pergunta, limite_candidatos)
+    res_texto = _buscar_texto(pergunta, limite_candidatos, schema=schema, tabela=tabela)
 
     por_id: dict[str, ResultadoBusca] = {nid: res for nid, res in res_texto}
     por_id.update({nid: res for nid, res in res_vetor})
@@ -151,12 +142,6 @@ def buscar(
         k=RRF_K_PADRAO,
     )
     return [replace(por_id[nid], score=score) for nid, score in fundidos[:k]]
-
-
-def formatar_trecho(texto: str, limite: int = 200) -> str:
-    """Compacta espaços/quebras e devolve até os primeiros 200 caracteres."""
-    limpo = " ".join(texto.split())
-    return limpo[:limite]
 
 
 def main() -> None:
@@ -174,7 +159,7 @@ def main() -> None:
     resultados = buscar(args.pergunta, k=args.top_k, modo=args.modo)
     for idx, res in enumerate(resultados, start=1):
         print(
-            f"{idx}. score={res.score:.4f} | doc={res.documento} | pag={res.pagina} | "
+            f"{idx}. score={res.score:.4f} | {citar(res.documento, res.pagina)} | "
             f"{formatar_trecho(res.trecho, 200)}"
         )
 

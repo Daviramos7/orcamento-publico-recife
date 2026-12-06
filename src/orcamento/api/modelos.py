@@ -1,6 +1,7 @@
 """Contratos da API (Pydantic). As descrições aqui são lidas pelo agente de IA."""
 from decimal import Decimal
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -213,3 +214,26 @@ class ComparativoReceitaDespesa(RespostaComAno):
     saldo: Decimal = Field(description="Positivo = arrecadou mais do que gastou")
     observacao: str = Field(description="Diz se os valores incluem ou não intraorçamentárias")
     meses: list[ComparativoMes]
+
+
+# ---------------------------------------------------------------- documentos
+class TrechoDocumento(BaseModel):
+    documento: str = Field(description="Identificador do documento no catálogo (ex.: 'loa-2023')")
+    titulo: str = Field(description="Título oficial do documento")
+    pagina: int = Field(description="Número da página no PDF (1-based)")
+    citacao: str = Field(description="Citação formatada (ex.: 'LOA 2023, p. 20')")
+    trecho: str = Field(
+        description="Trecho recuperado do documento (espaços compactados, até 1.000 caracteres)"
+    )
+    score: float = Field(description="Score de relevância no modo usado (RRF no híbrido ou ts_rank no texto)")
+    url: str = Field(description="URL pública do documento oficial")
+
+
+class BuscaDocumentos(BaseModel):
+    pergunta: str = Field(description="Consulta enviada na busca")
+    modo: Literal["hibrido", "texto"] = Field(
+        description="Modo efetivamente usado: 'hibrido' (vetor + texto PT via RRF) ou 'texto' (FTS SQL)"
+    )
+    resultados: list[TrechoDocumento] = Field(
+        description="Trechos mais relevantes ordenados por relevância decrescente"
+    )

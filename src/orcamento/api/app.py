@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 from orcamento.api import consultas
 from orcamento.api.modelos import (
     DESCRICAO_MEDIDA,
+    BuscaDocumentos,
     BuscaItensReceita,
     ComparativoReceitaDespesa,
     EvolucaoMensalReceita,
@@ -29,8 +30,11 @@ from orcamento.api.modelos import (
     TotaisPorOrgao,
     TotaisPorSubfuncao,
     TotaisPorTipoGasto,
+    TrechoDocumento,
 )
 from orcamento.config import dsn
+from orcamento.rag.texto import buscar_com_fallback, tabela_existe
+from orcamento.rag.tipos import citar, formatar_trecho
 
 app = FastAPI(
     title="Receitas e Despesas Públicas do Recife",
@@ -452,4 +456,65 @@ def comparativo_receita_despesa(
         observacao=("Valores SEM operações intraorçamentárias: não são os totais da prefeitura."
                     if excluir_intraorcamentarias else
                     "Valores COM operações intraorçamentárias (totais da prefeitura)."),
+    )
+
+
+# ------------------------------------------------------------------- documentos
+# TODO(S2c): remover include_in_schema=False ao habilitar a tool de documentos no agente
+# (e atualizar tests/test_agente.py::test_ferramentas_geradas_do_openapi).
+@app.get(
+    "/documentos/busca",
+    response_model=BuscaDocumentos,
+    include_in_schema=False,
+    summary="Busca trechos da LOA 2023 (texto da lei, artigos, regras e dotações publicadas)",
+)
+def documentos_busca(
+    conn: Conn,
+    q: Annotated[
+        str,
+        Query(
+            min_length=3,
+            max_length=300,
+            description=(
+                "Pergunta ou termos para buscar nos documentos da LOA 2023 "
+                "(3 a 300 caracteres, não apenas espaços)."
+            ),
+        ),
+    ],
+    k: Annotated[
+        int,
+        Query(ge=1, le=20, description="Quantidade máxima de trechos retornados (1 a 20). Padrão: 5."),
+    ] = 5,
+) -> BuscaDocumentos:
+    """Documentos = texto da lei (artigos, regras orçamentárias e dotações publicadas na LOA 2023).
+    NÃO use para números de execução orçamentária (quanto foi empenhado, liquidado, pago ou
+    arrecadado): números de execução vêm dos endpoints /despesas e /receitas."""
+    pergunta = q.strip()
+    if len(pergunta) < 3:
+        raise HTTPException(
+            422,
+            "O parâmetro 'q' deve conter pelo menos 3 caracteres úteis (não apenas espaços).",
+        )
+    if not tabela_existe(conn):
+        raise HTTPException(
+            503,
+            "Índice de documentos não carregado; rode a ingestão (python -m orcamento.rag.ingestao).",
+        )
+
+    modo, itens = buscar_com_fallback(conn, pergunta, k=k)
+    return BuscaDocumentos(
+        pergunta=pergunta,
+        modo=modo,
+        resultados=[
+            TrechoDocumento(
+                documento=item.documento,
+                titulo=item.titulo,
+                pagina=item.pagina,
+                citacao=citar(item.documento, item.pagina),
+                trecho=formatar_trecho(item.trecho, 1000),
+                score=item.score,
+                url=item.url,
+            )
+            for item in itens
+        ],
     )

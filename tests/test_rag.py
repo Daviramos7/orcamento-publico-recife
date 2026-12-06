@@ -26,6 +26,8 @@ from orcamento.rag.ingestao import (
     ingerir,
 )
 from orcamento.rag.store import E5Embedding
+from orcamento.rag.texto import buscar_com_fallback, buscar_texto
+from orcamento.rag.tipos import citar
 
 
 class SpyMockEmbedding(MockEmbedding):
@@ -344,6 +346,32 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
             "query: secretaria de saúde",
             "query: crédito suplementar",
         ]
+
+        # Na imagem com libs de RAG, buscar_com_fallback (usado por GET /documentos/busca)
+        # deve escolher automaticamente o modo "hibrido" com o mesmo backend de busca.
+        with psycopg.connect(dsn()) as conn:
+            modo_efetivo, res_fallback = buscar_com_fallback(
+                conn,
+                "crédito suplementar",
+                k=2,
+                schema=SCHEMA,
+                tabela=tabela_teste,
+                embed_model=embedder,
+                embed_dim=16,
+            )
+            res_sql_direto = buscar_texto(
+                conn,
+                "crédito suplementar",
+                k=2,
+                schema=SCHEMA,
+                tabela=tabela_teste,
+            )
+        assert modo_efetivo == "hibrido"
+        assert len(res_fallback) == 2
+        assert res_fallback[0].pagina == 3
+        assert citar(res_fallback[0].documento, res_fallback[0].pagina) == "loa-mini, p. 3"
+        assert len(res_sql_direto) == 1
+        assert res_sql_direto[0].pagina == 3
     finally:
         with psycopg.connect(dsn()) as conn:
             conn.execute(f"drop table if exists {SCHEMA}.data_{tabela_teste}")
