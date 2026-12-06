@@ -59,13 +59,23 @@ def extrair_numeros(texto: str) -> list[NumeroCitado]:
     return numeros
 
 
+CAMPOS_TEXTO_LIVRE = {"trecho"}  # texto de documento (documentos_busca), números em pt-BR
+
+
 def numeros_das_tools(resultados: list[str]) -> set[Decimal]:
-    """Coleta todo valor numérico (número ou string numérica) dos JSONs das tools."""
+    """Coleta todo valor numérico (número ou string numérica) dos JSONs das tools.
+
+    Campos de texto livre (o 'trecho' de um documento) passam também pelo mesmo parser pt-BR
+    da resposta: "7.259.000.000" vira 7259000000. Só neles, para não alargar o que conta como
+    suporte nas saídas das tools de dados.
+    """
     achados: set[Decimal] = set()
 
     def visitar(x):
         if isinstance(x, dict):
-            for v in x.values():
+            for k, v in x.items():
+                if k in CAMPOS_TEXTO_LIVRE and isinstance(v, str):
+                    achados.update(n.valor for n in extrair_numeros(v))
                 visitar(v)
         elif isinstance(x, list):
             for v in x:

@@ -280,3 +280,38 @@
   gabarito_sql: >
     select subfuncao_nome from raw.despesas where funcao_codigo = '10'
     group by 1 order by sum(valor_liquidado) desc limit 1
+
+# ------------------------------------------------------------------ documentos (S2c, 2026-12-05)
+# Casos doc_*: NÃO contam nos 35 originais (reportar separado). O gabarito de documento vem do
+# PDF da LOA 2023 (conferido em rag.data_chunks), não de raw.*: por isso gabarito_sql literal.
+# A referencia de documentos_busca é pulada no teste de cobertura se rag.data_chunks não existir.
+- id: doc_creditos_suplementares
+  pergunta: O que a LOA 2023 diz sobre abertura de créditos suplementares?
+  tipo: texto
+  referencia: {ferramenta: documentos_busca, argumentos: {"q": "créditos suplementares"}}
+  ferramentas_aceitas: [documentos_busca]
+  gabarito_sql: select 'LOA 2023, p. 20'  # Art. 6º: até 15% da despesa fixada
+
+- id: doc_reserva_contingencia
+  pergunta: Qual o valor da reserva de contingência fixado na LOA 2023?
+  tipo: numero
+  referencia: {ferramenta: documentos_busca, argumentos: {"q": "reserva de contingência"}}
+  ferramentas_aceitas: [documentos_busca]
+  gabarito_sql: select 25000000  # "999 RESERVA DE CONTINGÊNCIA 25.000.000" (p. 87, 93, 337)
+
+# Pode falhar: a busca (híbrida e texto) não traz o Art. 2º (p. 13) no top-5 para esta
+# pergunta. Fica para medir, não para maquiar a busca.
+- id: doc_despesa_fixada
+  pergunta: Qual o valor total da despesa fixada na LOA 2023?
+  tipo: numero
+  referencia: {ferramenta: documentos_busca, argumentos: {"q": "fixa a despesa em igual importância"}}
+  ferramentas_aceitas: [documentos_busca]
+  gabarito_sql: select 7259000000  # Art. 2º (p. 13): receita de R$ 7.259.000.000 e despesa igual
+
+# Roteamento: número de EXECUÇÃO tem que ir para a API, não para os documentos.
+- id: doc_vs_execucao
+  pergunta: Quanto a prefeitura efetivamente liquidou em 2023?
+  tipo: numero
+  referencia: {ferramenta: despesas_orgaos, argumentos: {}}
+  ferramentas_aceitas: [despesas_orgaos, despesas_funcoes, despesas_evolucao_mensal]
+  gabarito_sql: select sum(valor_liquidado) from raw.despesas

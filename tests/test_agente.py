@@ -34,12 +34,84 @@ def test_ferramentas_geradas_do_openapi():
         "metadados", "orgaos", "despesas_orgaos", "despesas_evolucao_mensal",
         "despesas_credores_ranking", "despesas_funcoes", "receitas_origens", "receitas_itens",
         "receitas_evolucao_mensal", "comparativo_receita_despesa",
-        "despesas_subfuncoes", "despesas_tipos_de_gasto"}
+        "despesas_subfuncoes", "despesas_tipos_de_gasto", "documentos_busca"}
     params = fs["despesas_orgaos"].schema["function"]["parameters"]["properties"]
     assert params["medida"]["enum"] == ["empenhado", "liquidado", "pago"]
     assert params["medida"]["default"] == "liquidado"
     assert "liquidado" in params["medida"]["description"]
     assert fs["receitas_itens"].schema["function"]["parameters"]["required"] == ["busca"]
+    assert fs["documentos_busca"].schema["function"]["parameters"]["required"] == ["q"]
+
+
+def test_tool_documentos_separa_lei_de_execucao_e_pede_citacao():
+    fs = {f.nome: f for f in gerar_ferramentas(app.openapi())}
+    funcao = fs["documentos_busca"].schema["function"]
+    assert fs["documentos_busca"].caminho == "/documentos/busca"
+    assert "NÃO use para quanto foi gasto/arrecadado" in funcao["description"]
+    assert "citacao" in funcao["description"]
+    assert set(funcao["parameters"]["properties"]) == {"q", "k"}
+    assert funcao["parameters"]["properties"]["k"]["default"] == 5
+
+
+def test_prompt_v4_e_v1_mais_regra_de_documentos_e_padrao_segue_v1():
+    from orcamento.agente.agente import PROMPT_PADRAO, PROMPTS
+    assert PROMPT_PADRAO == "v1"
+    assert set(PROMPTS) == {"v1", "v2", "v3", "v4"}
+    v1, v4 = PROMPTS["v1"], PROMPTS["v4"]
+    assert "documentos_busca" in v4 and "documentos_busca" not in v1
+    assert "(LOA 2023, p. 20)" in v4
+    # v4 = v1 com a regra 6 nova; a antiga regra 6 ("responda curto") vira 7
+    regras_v1 = v1.split("\n6. ")
+    assert v4.startswith(regras_v1[0] + "\n6. O que a LOA/lei diz")
+    assert v4.endswith("\n7. " + regras_v1[1])
+
+
+def _resultado_documentos(trecho: str) -> str:
+    return json.dumps({"pergunta": "x", "modo": "texto", "resultados": [{
+        "documento": "loa-2023", "titulo": "LOA 2023", "pagina": 13, "citacao": "LOA 2023, p. 13",
+        "trecho": trecho, "score": 0.5, "url": "https://exemplo.invalid/loa.pdf"}]})
+
+
+def test_numero_do_trecho_de_documento_tem_suporte():
+    tool = _resultado_documentos("fixa a despesa em R$ 7.259.000.000 (sete bilhões...) e a "
+                                 "reserva de contingência em 25.000.000,00")
+    assert numeros_sem_suporte("A despesa fixada é de R$ 7.259.000.000 (LOA 2023, p. 13).", [tool]) == []
+    assert numeros_sem_suporte("A reserva é de R$ 25.000.000,00.", [tool]) == []
+    assert numeros_sem_suporte("A reserva é de R$ 26.000.000,00.", [tool]) == ["26.000.000,00"]
+
+
+def test_numero_pt_br_fora_do_campo_trecho_nao_ganha_suporte():
+    # Mesmo número, em outro campo string: comportamento de antes (só grupos de dígitos soltos).
+    tool = json.dumps({"titulo": "despesa fixada R$ 7.259.000.000", "observacao": "25.000.000,00"})
+    assert numeros_sem_suporte("R$ 7.259.000.000", [tool]) == ["7.259.000.000"]
+    assert numeros_sem_suporte("R$ 25.000.000,00", [tool]) == ["25.000.000,00"]
+
+
+def test_agente_com_documentos_busca_cita_numero_do_trecho_sem_alerta_e_sem_guardrail():
+    tool = _resultado_documentos("Art. 3º A despesa total é fixada em R$ 7.259.000.000.")
+    llm = LLMFalso([
+        _msg(tool_calls=[_tool_call("c1", "documentos_busca", {"q": "despesa fixada"})]),
+        _msg(content="A LOA fixa a despesa em R$ 7.259.000.000 (LOA 2023, p. 13)."),
+    ])
+    resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
+        "O que a LOA 2023 diz sobre a despesa fixada?")
+    assert resp.numeros_sem_suporte == []
+    assert resp.guardrail is None
+    assert resp.texto == "A LOA fixa a despesa em R$ 7.259.000.000 (LOA 2023, p. 13)."
+
+
+def test_guardrail_ano_nao_age_quando_so_documentos_busca_foi_chamada():
+    # documentos_busca não devolve anos_dos_dados: o guardrail só age com essa base.
+    tool = _resultado_documentos("Art. 6º fica o Poder Executivo autorizado a abrir créditos "
+                                 "suplementares até 15% do total da despesa fixada.")
+    texto = "Autoriza créditos suplementares até 15% da despesa fixada (LOA 2023, p. 20)."
+    llm = LLMFalso([
+        _msg(tool_calls=[_tool_call("c1", "documentos_busca", {"q": "créditos suplementares"})]),
+        _msg(content=texto),
+    ])
+    resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
+        "O que a LOA 2023 diz sobre créditos suplementares?")
+    assert resp.guardrail is None and resp.texto == texto
 
 
 def test_loop_executa_tool_e_devolve_resultado_ao_llm():

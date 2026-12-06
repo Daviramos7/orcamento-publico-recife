@@ -27,6 +27,14 @@ def _banco_real_disponivel() -> bool:
         return False
 
 
+def _indice_documentos_disponivel() -> bool:
+    try:
+        with psycopg.connect(dsn(), connect_timeout=3) as c:
+            return c.execute("select to_regclass('rag.data_chunks') is not null").fetchone()[0]
+    except Exception:  # noqa: BLE001
+        return False
+
+
 pytestmark = pytest.mark.skipif(not _banco_real_disponivel(), reason="banco com dados reais indisponível")
 
 
@@ -40,6 +48,9 @@ def api():
 
 @pytest.mark.parametrize("caso", [c for c in CASOS if c.get("referencia")], ids=lambda c: c["id"])
 def test_resposta_esperada_esta_na_saida_da_api(api, caso):
+    # Casos doc_* que consultam a LOA dependem do índice RAG (ingestão), não só do raw.*.
+    if caso["referencia"]["ferramenta"] == "documentos_busca" and not _indice_documentos_disponivel():
+        pytest.skip("rag.data_chunks não existe: rode a ingestão da LOA 2023")
     with psycopg.connect(dsn()) as conn:
         esperado = conn.execute(caso["gabarito_sql"]).fetchone()[0]
     resp = api(caso["referencia"]["ferramenta"], caso["referencia"]["argumentos"])

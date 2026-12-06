@@ -460,13 +460,12 @@ def comparativo_receita_despesa(
 
 
 # ------------------------------------------------------------------- documentos
-# TODO(S2c): remover include_in_schema=False ao habilitar a tool de documentos no agente
-# (e atualizar tests/test_agente.py::test_ferramentas_geradas_do_openapi).
+# Vira a tool documentos_busca do agente (S2c). Summary/descrição curtos de propósito: o
+# modelo pequeno (qwen 7B) lê isto para decidir entre documentos e despesas_*/receitas_*.
 @app.get(
     "/documentos/busca",
     response_model=BuscaDocumentos,
-    include_in_schema=False,
-    summary="Busca trechos da LOA 2023 (texto da lei, artigos, regras e dotações publicadas)",
+    summary="Busca no texto da LOA 2023 (artigos, autorizações, valores fixados/previstos na lei)",
 )
 def documentos_busca(
     conn: Conn,
@@ -486,9 +485,8 @@ def documentos_busca(
         Query(ge=1, le=20, description="Quantidade máxima de trechos retornados (1 a 20). Padrão: 5."),
     ] = 5,
 ) -> BuscaDocumentos:
-    """Documentos = texto da lei (artigos, regras orçamentárias e dotações publicadas na LOA 2023).
-    NÃO use para números de execução orçamentária (quanto foi empenhado, liquidado, pago ou
-    arrecadado): números de execução vêm dos endpoints /despesas e /receitas."""
+    """NÃO use para quanto foi gasto/arrecadado (use despesas_*/receitas_*).
+    A resposta traz `citacao`: cite-a."""
     pergunta = q.strip()
     if len(pergunta) < 3:
         raise HTTPException(
