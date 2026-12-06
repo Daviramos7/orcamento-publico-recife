@@ -1,0 +1,34 @@
+# Conjunto de avaliação determinística (sem LLM) para a busca RAG sobre a LOA 2023.
+# Cada caso acerta (hit@k) quando pelo menos um dos top-k trechos contém TODOS os termos
+# de `deve_conter`, ignorando acentos e caixa.
+# Todos os termos foram confirmados via SQL em chunks não-vazios (alnum >= 80) de rag.data_chunks.
+
+- pergunta: o que diz o artigo sobre abertura de créditos suplementares
+  deve_conter: ["crédito", "suplementar"]
+
+- pergunta: orçamento da secretaria de saúde
+  deve_conter: ["saúde", "R$"]
+
+- pergunta: qual o valor total da despesa fixada para 2023
+  deve_conter: ["7.259.000.000", "despesa"]
+
+- pergunta: como funciona o remanejamento direto no SOFIN
+  deve_conter: ["remanejamento", "SOFIN"]
+
+- pergunta: o que a LOA determina sobre o princípio de unidade de tesouraria
+  deve_conter: ["unidade de tesouraria", "recolhimento"]
+
+- pergunta: quais as regras para contratação de operações de crédito na LOA 2023
+  deve_conter: ["operações de crédito", "autorizadas"]
+
+- pergunta: orçamento da secretaria de educação
+  deve_conter: ["educação", "R$"]
+
+- pergunta: qual o valor da reserva de contingência na LOA 2023
+  deve_conter: ["reserva de contingência", "25.000.000"]
+
+- pergunta: orçamento da EMLURB para limpeza urbana
+  deve_conter: ["limpeza urbana", "EMLURB", "R$"]
+
+- pergunta: qual o valor do orçamento da seguridade social para 2023
+  deve_conter: ["seguridade social", "2.248.982.850"]

@@ -5,3 +5,5 @@ TABELA = "chunks"
 TABELA_FISICA = f"{SCHEMA}.data_{TABELA}"
 MODELO_EMBEDDING = "intfloat/multilingual-e5-small"
 DIMENSAO_EMBEDDING = 384
+MIN_CARACTERES_ALFANUMERICOS = 90
+CONFIG_FTS = "portuguese"

@@ -8,15 +8,23 @@ pytest.importorskip("llama_index.core")
 import fitz
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.embeddings import MockEmbedding
+from llama_index.core.schema import TextNode
 import psycopg
 from pydantic import PrivateAttr
 import yaml
 
 from orcamento.config import dsn
-from orcamento.rag import SCHEMA
-from orcamento.rag.buscar import buscar
+from orcamento.rag import MIN_CARACTERES_ALFANUMERICOS, SCHEMA
+from orcamento.rag.avaliar_busca import normalizar_texto, trecho_contem_termos
+from orcamento.rag.buscar import buscar, rrf
 from orcamento.rag.corpus import DocumentoCorpus, carregar_corpus, sha256_arquivo
-from orcamento.rag.ingestao import extrair_documentos_pdf, gerar_nos, ingerir
+from orcamento.rag.ingestao import (
+    contar_alfanumericos,
+    extrair_documentos_pdf,
+    filtrar_nos_curtos,
+    gerar_nos,
+    ingerir,
+)
 from orcamento.rag.store import E5Embedding
 
 
@@ -158,6 +166,68 @@ def test_prefixos_e5_passagem_e_consulta():
     assert not recuperados[0].node.get_content().startswith("passage: ")
 
 
+def test_rrf_ordem_e_empate():
+    # Item "b" aparece em ambas as listas (pos 2 e pos 1) e deve superar "a" (só pos 1)
+    # e "c" (pos 3 e pos 2).
+    resultado = rrf([["a", "b", "c"], ["b", "c", "d"]], k=60)
+    assert [item for item, _ in resultado] == ["b", "c", "a", "d"]
+    scores = dict(resultado)
+    assert scores["b"] == pytest.approx(1 / 62 + 1 / 61)
+    assert scores["c"] == pytest.approx(1 / 63 + 1 / 62)
+    assert scores["a"] == pytest.approx(1 / 61)
+    assert scores["d"] == pytest.approx(1 / 63)
+
+    # Empate exato preserva ordem determinística da primeira aparição.
+    empate = rrf([["x", "y"], ["y", "x"]], k=60)
+    assert [item for item, _ in empate] == ["x", "y"]
+    assert empate[0][1] == pytest.approx(empate[1][1])
+
+    # Duplicatas na mesma lista não somam duas vezes.
+    dedup = rrf([["a", "a", "b"]], k=60)
+    assert dict(dedup)["a"] == pytest.approx(1 / 61)
+
+    with pytest.raises(ValueError, match="k deve ser positivo"):
+        rrf([["a"]], k=0)
+
+
+def test_filtro_chunk_curto_descarta_e_conta():
+    assert contar_alfanumericos("SECRETARIA DE SAÚDE") == 17
+    assert contar_alfanumericos("--- ... 123 ---") == 3
+
+    no_curto_titulo = TextNode(text="SECRETARIA DE SAÚDE")
+    no_curto_pontuacao = TextNode(text="..... ----- 2023 ----- .....")
+    no_limite_exato = TextNode(text="a" * MIN_CARACTERES_ALFANUMERICOS)
+    no_valido = TextNode(
+        text=(
+            "Art. 6º Fica o Poder Executivo autorizado a abrir créditos suplementares até o "
+            "limite correspondente a 15% do total da despesa fixada nesta lei."
+        )
+    )
+
+    mantidos, descartados = filtrar_nos_curtos(
+        [no_curto_titulo, no_curto_pontuacao, no_limite_exato, no_valido]
+    )
+    assert descartados == 2
+    assert mantidos == [no_limite_exato, no_valido]
+
+
+def test_buscar_valida_modo():
+    with pytest.raises(ValueError, match="Modo de busca inválido"):
+        buscar("créditos suplementares", modo="invalido")  # type: ignore[arg-type]
+
+
+def test_avaliar_busca_normalizacao_e_termos():
+    assert normalizar_texto("Créditos Suplementares - SAÚDE") == "creditos suplementares - saude"
+    assert trecho_contem_termos(
+        "Autoriza abrir CRÉDITOS SUPLEMENTARES até 15%.",
+        ["crédito", "suplementar"],
+    )
+    assert not trecho_contem_termos(
+        "SECRETARIA DE SAÚDE",
+        ["saúde", "R$"],
+    )
+
+
 def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
     try:
         psycopg.connect(dsn(), connect_timeout=3).close()
@@ -170,8 +240,17 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
     _criar_pdf_teste(
         pdf_path,
         [
-            "Receita total estimada e despesa fixada para 2023 no Recife.",
-            "Secretaria de Saúde do Recife e ações de atenção básica.",
+            (
+                "Art. 2º O Orçamento Fiscal e o da Seguridade Social estimam para 2023\n"
+                "a receita total de R$ 7.259.000.000 e fixam a despesa do Recife\n"
+                "em igual importância para o exercício financeiro."
+            ),
+            "SECRETARIA DE SAÚDE",  # capa divisória curta: deve ser descartada na ingestão
+            (
+                "Art. 6º Fica o Poder Executivo autorizado a abrir créditos suplementares\n"
+                "destinados às ações da Secretaria de Saúde e atenção básica\n"
+                "do Município do Recife conforme a lei orçamentária."
+            ),
         ],
     )
     yaml_path = tmp_path / "corpus.yaml"
@@ -184,7 +263,7 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
                         "titulo": "LOA Mini",
                         "url": "https://exemplo.test/loa-mini.pdf",
                         "sha256": sha256_arquivo(pdf_path),
-                        "paginas": 2,
+                        "paginas": 3,
                     }
                 ]
             },
@@ -215,6 +294,7 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
             embed_dim=16,
         )
         assert r1[0].chunks == r2[0].chunks == 2
+        assert r1[0].chunks_descartados == r2[0].chunks_descartados == 1
 
         with psycopg.connect(dsn()) as conn:
             total, pags = conn.execute(
@@ -223,19 +303,47 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
         assert total == 2
         assert pags == 2
 
-        resultados = buscar(
+        resultados_texto = buscar(
+            "crédito suplementar",
+            k=2,
+            schema=SCHEMA,
+            tabela=tabela_teste,
+            embed_dim=16,
+            modo="texto",
+        )
+        assert len(resultados_texto) == 1
+        assert resultados_texto[0].pagina == 3
+        assert spy._consultas_recebidas == []
+
+        resultados_vetor = buscar(
             "secretaria de saúde",
             k=2,
             embed_model=embedder,
             schema=SCHEMA,
             tabela=tabela_teste,
             embed_dim=16,
+            modo="vetor",
         )
-        assert len(resultados) == 2
-        assert {r.pagina for r in resultados} == {1, 2}
-        assert all(r.documento == "loa-mini" for r in resultados)
+        assert len(resultados_vetor) == 2
+        assert {r.pagina for r in resultados_vetor} == {1, 3}
+
+        resultados_hibrido = buscar(
+            "crédito suplementar",
+            k=2,
+            embed_model=embedder,
+            schema=SCHEMA,
+            tabela=tabela_teste,
+            embed_dim=16,
+            modo="hibrido",
+        )
+        assert len(resultados_hibrido) == 2
+        assert resultados_hibrido[0].pagina == 3
+        assert all(r.documento == "loa-mini" for r in resultados_hibrido)
         assert all(t.startswith("passage: ") for t in spy._textos_recebidos)
-        assert spy._consultas_recebidas == ["query: secretaria de saúde"]
+        assert spy._consultas_recebidas == [
+            "query: secretaria de saúde",
+            "query: crédito suplementar",
+        ]
     finally:
         with psycopg.connect(dsn()) as conn:
             conn.execute(f"drop table if exists {SCHEMA}.data_{tabela_teste}")

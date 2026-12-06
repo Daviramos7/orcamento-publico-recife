@@ -1,5 +1,6 @@
 """Ingestão idempotente de PDFs públicos da LOA em pgvector (schema rag)."""
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 import time
@@ -13,7 +14,12 @@ import psycopg
 from psycopg import sql
 
 from orcamento.config import dsn
-from orcamento.rag import DIMENSAO_EMBEDDING, SCHEMA, TABELA
+from orcamento.rag import (
+    DIMENSAO_EMBEDDING,
+    MIN_CARACTERES_ALFANUMERICOS,
+    SCHEMA,
+    TABELA,
+)
 from orcamento.rag.corpus import (
     CORPUS_PADRAO,
     PASTA_DOCS_PADRAO,
@@ -34,6 +40,7 @@ class ResumoDocumento:
     paginas_com_texto: int
     paginas_sem_texto: int
     chunks: int
+    chunks_descartados: int = 0
 
 
 def extrair_documentos_pdf(doc: DocumentoCorpus) -> tuple[list[Document], int, int]:
@@ -73,6 +80,26 @@ def gerar_nos(
     return splitter.get_nodes_from_documents(documentos)
 
 
+def contar_alfanumericos(texto: str) -> int:
+    """Conta o número de caracteres alfanuméricos no texto."""
+    return sum(1 for c in texto if c.isalnum())
+
+
+def filtrar_nos_curtos(
+    nos: Sequence[BaseNode],
+    min_caracteres: int = MIN_CARACTERES_ALFANUMERICOS,
+) -> tuple[list[BaseNode], int]:
+    """Descarta chunks com menos de `min_caracteres` alfanuméricos e retorna (mantidos, descartados)."""
+    mantidos: list[BaseNode] = []
+    descartados = 0
+    for no in nos:
+        if contar_alfanumericos(no.get_content()) < min_caracteres:
+            descartados += 1
+        else:
+            mantidos.append(no)
+    return mantidos, descartados
+
+
 def recriar_tabela(schema: str = SCHEMA, tabela: str = TABELA) -> None:
     """Garante extensão vector e schema rag, derrubando a tabela anterior para idempotência."""
     tabela_fisica = f"data_{tabela.lower()}"
@@ -97,6 +124,7 @@ def ingerir(
     embed_dim: int = DIMENSAO_EMBEDDING,
     chunk_size: int = CHUNK_SIZE,
     chunk_overlap: int = CHUNK_OVERLAP,
+    min_caracteres: int = MIN_CARACTERES_ALFANUMERICOS,
 ) -> list[ResumoDocumento]:
     """Executa a ingestão completa e idempotente do corpus no pgvector."""
     inicio = time.perf_counter()
@@ -107,19 +135,21 @@ def ingerir(
     for doc in corpus:
         docs_pagina, total_paginas, sem_texto = extrair_documentos_pdf(doc)
         nos_doc = gerar_nos(docs_pagina, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-        todos_nos.extend(nos_doc)
+        nos_filtrados, descartados = filtrar_nos_curtos(nos_doc, min_caracteres=min_caracteres)
+        todos_nos.extend(nos_filtrados)
         resumo = ResumoDocumento(
             documento=doc.id,
             paginas_total=total_paginas,
             paginas_com_texto=total_paginas - sem_texto,
             paginas_sem_texto=sem_texto,
-            chunks=len(nos_doc),
+            chunks=len(nos_filtrados),
+            chunks_descartados=descartados,
         )
         resumos.append(resumo)
         print(
             f"[{resumo.documento}] paginas={resumo.paginas_total} "
             f"(com_texto={resumo.paginas_com_texto}, sem_texto={resumo.paginas_sem_texto}) "
-            f"chunks={resumo.chunks}"
+            f"chunks={resumo.chunks} descartados={resumo.chunks_descartados}"
         )
 
     recriar_tabela(schema=schema, tabela=tabela)
@@ -141,9 +171,11 @@ def ingerir(
     total_paginas = sum(r.paginas_total for r in resumos)
     total_sem_texto = sum(r.paginas_sem_texto for r in resumos)
     total_chunks = sum(r.chunks for r in resumos)
+    total_descartados = sum(r.chunks_descartados for r in resumos)
     print(
         f"TOTAL: documentos={len(resumos)} paginas={total_paginas} "
         f"sem_texto={total_sem_texto} chunks={total_chunks} "
+        f"descartados={total_descartados} "
         f"tabela={schema}.data_{tabela.lower()} tempo={duracao:.2f}s"
     )
     return resumos

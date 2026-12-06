@@ -9,7 +9,7 @@ import psycopg
 from pydantic import PrivateAttr
 
 from orcamento.config import dsn
-from orcamento.rag import DIMENSAO_EMBEDDING, MODELO_EMBEDDING, SCHEMA, TABELA
+from orcamento.rag import CONFIG_FTS, DIMENSAO_EMBEDDING, MODELO_EMBEDDING, SCHEMA, TABELA
 
 PREFIXO_PASSAGEM = "passage: "
 PREFIXO_CONSULTA = "query: "
@@ -92,6 +92,8 @@ def criar_vector_store(
     tabela: str = TABELA,
     embed_dim: int = DIMENSAO_EMBEDDING,
     perform_setup: bool = True,
+    hybrid_search: bool = True,
+    text_search_config: str = CONFIG_FTS,
 ) -> PGVectorStore:
     """Cria o PGVectorStore no schema rag usando a mesma configuração PG* do projeto."""
     params = parametros_pg()
@@ -105,5 +107,7 @@ def criar_vector_store(
         table_name=tabela,
         embed_dim=embed_dim,
         use_jsonb=True,
+        hybrid_search=hybrid_search,
+        text_search_config=text_search_config,
         perform_setup=perform_setup,
     )
