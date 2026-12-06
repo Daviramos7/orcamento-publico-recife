@@ -19,7 +19,7 @@ x-llm-env: &llm
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: despesas
       POSTGRES_USER: despesas
@@ -120,5 +120,23 @@ services:
         condition: service_healthy
     environment: *pg
 
+  rag:                 # docker compose --profile rag run --rm rag python -m orcamento.rag.ingestao
+    build:
+      context: .
+      dockerfile: Dockerfile.rag
+    profiles: ["rag"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *pg
+      HF_HOME: /cache/huggingface
+      LLAMA_INDEX_CACHE_DIR: /cache/huggingface
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+      - hfcache:/cache/huggingface
+
 volumes:
   pgdata:
+  hfcache:

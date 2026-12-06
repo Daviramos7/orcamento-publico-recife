@@ -1,0 +1,14 @@
+# Corpus de documentos públicos do orçamento do Recife (2023) para indexação RAG.
+# Fonte: Portal da Transparência do Recife.
+# Os PDFs ficam em data/docs/<id>.pdf (gitignored) e têm integridade conferida via sha256.
+documentos:
+  - id: loa-2023
+    titulo: Lei Orçamentária Anual 2023 (Lei 19.006/2022)
+    url: https://transparencia.recife.pe.gov.br/uploads/pdf/LOA_2023_56c02e0ceb7e297b63438d62dd0cf1da.pdf
+    sha256: 6c76016953c8b1cc88e25b2a8cb5ab9dd59fe5d71d12aadeffc992a01d3d9e72
+    paginas: 644
+  - id: loa-2023-resumida
+    titulo: LOA 2023 versão resumida
+    url: https://transparencia.recife.pe.gov.br/uploads/pdf/Vers%C3%A3o%20Resumida%20LOA%202023_cc9f33f40435847de426ef786ad06b30.pdf
+    sha256: 48b9846c8686f5a298502a9a33475bcaf4accd85be13339f178d54e569249d6e
+    paginas: 12

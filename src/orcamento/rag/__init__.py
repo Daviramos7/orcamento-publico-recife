@@ -1,0 +1,7 @@
+"""Camada RAG (LlamaIndex + pgvector) sobre documentos públicos do orçamento do Recife."""
+
+SCHEMA = "rag"
+TABELA = "chunks"
+TABELA_FISICA = f"{SCHEMA}.data_{TABELA}"
+MODELO_EMBEDDING = "intfloat/multilingual-e5-small"
+DIMENSAO_EMBEDDING = 384
