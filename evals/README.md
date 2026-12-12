@@ -1,6 +1,6 @@
 # Evals do agente
 
-- `casos.yaml`: 30 casos (23 numéricos, 3 de texto, 4 recusas). O gabarito é SQL direto em `raw.*`.
+- `casos.yaml`: 39 casos (30 numéricos, 5 de texto, 4 recusas; os 4 últimos são `doc_`, sobre o texto da LOA 2023). O gabarito é SQL direto em `raw.*`.
 - `rodar.py`: roda o agente, pontua e salva em `resultados/` (inclusive as rodadas que pioraram).
 - Métricas: acerto, acerto do LLM sem guardrail, tool correta, respostas com número sem suporte
   nas tools (alucinação numérica) e guardrail acionado.
@@ -96,9 +96,43 @@ Todas com 1 repetição.
   feita sobre números da API, ex. um percentual). É informativo: `numeros_sem_suporte` e o
   acerto continuam estritos, como nas rodadas antigas.
 
+### Documentos da LOA 2023 (39 casos, 2026-12-12)
+
+Origem: a S2 deu ao agente a ferramenta `documentos_busca` (busca híbrida no texto da LOA 2023,
+com citação de página) e o prompt **v4** (= v1 + uma regra sobre quando consultar documentos).
+Entraram **4 casos `doc_`** no fim do `casos.yaml`. As colunas "35 orig." e "4 doc_" permitem
+comparar com as rodadas anteriores.
+
+| # | Modelo | Mudança | Prompt | Acerto | Sem guardrail | 35 orig. | 4 doc_ | Sem suporte | Arquivo |
+|---|---|---|---|---:|---:|---:|---:|---:|---|
+| 14 | gemini-3.5-flash-lite | 13ª tool `documentos_busca` (**configuração do app**) | v1 | 97,4% | 97,4% | **35** | 3 | 0 | `20261212-1610_*` |
+| 15 | gemini-3.5-flash-lite | mesma API da rodada 14 | v4 | 97,4% | 97,4% | **35** | 3 | 0 | `20261212-1614_*` |
+| 16 | qwen2.5-7b-8k | mesma API da rodada 14 | v1 | 87,2% | 84,6% | 32 | 2 | 1¹ | `20261212-1617_*` |
+| 17 | qwen2.5-7b-8k | mesma API da rodada 14 | v4 | 92,3% | 89,7% | 33 | 3 | 1¹ | `20261212-1619_*` |
+
+Todas com 1 repetição. ¹ Falso positivo: o "número" sem suporte é `19.006`, o número da lei
+(Lei 19.006/2022), não um valor inventado.
+
+- **14 × 15 (A/B limpo do prompt no Gemini):** os mesmos 38 acertos, com as mesmas tools. Quem
+  resolve os `doc_` é a descrição da `documentos_busca`, não a regra do v4. **O padrão continua
+  `v1`**: o critério era "não regredir nos 35 e ganhar nos `doc_`", e no modelo do app o v4 não ganhou.
+- **`doc_despesa_fixada` falhou nos 4 runs:** a busca não traz o Art. 2º (p. 13) no top-5 para
+  "despesa total fixada". É problema de recuperação (reranking/peso), não de prompt. Próximo passo registrado.
+- **16 × 17:** no qwen o v4 ganhou 1 caso nos originais e 1 nos `doc_`, mas não foi limpo: consertou
+  `desp_total_empenhado` e `desp_mes_marco` e passou a errar `rec_previsto` (chamou `metadados`;
+  provável ambiguidade da regra do v4 com "previsto"). Com 1 repetição, é ruído.
+- **Queda do qwen (rodada 11: 100% → rodada 16: 32/35):** a hipótese de estouro da janela de 8k foi
+  **descartada** pelo `server.log` do Ollama: `n_ctx_slot = 8192` e `truncated = 0` em todas as
+  148 requisições; o 1º turno usou ~3.950 tokens (v1) e ~4.060 (v4), com pico de 7.452 num caso `doc_`.
+  Os dois erros com `tools=[]` foram o qwen respondendo "não tenho esse dado" no 1º turno em vez de
+  chamar a tool, o mesmo padrão da rodada 8: um modelo 7B fica na fronteira de decisão quando as
+  descrições de tool mudam. Como o app usa o Gemini, o trade-off é aceito, como na rodada 8.
+- **`desp_educacao_dezembro`** (qwen, v1 e v4): `despesas_orgaos` com `limite: 1`, a mesma fraqueza
+  da rodada 13 (`despesas_orgaos` não filtra por órgão).
+
 ### Limites destes números
 
-- As rodadas 6 a 13 têm **uma repetição só**. O Gemini varia entre rodadas (o caso da Educação
+- As rodadas 6 a 17 têm **uma repetição só**. O Gemini varia entre rodadas (o caso da Educação
   passou na 9 e falhou na 13 com a mesma API). As 3 repetições seguem pendentes: no plano
   gratuito, cada rodada de 35 casos levou de 11 minutos a mais de 1 hora por causa do limite
   de requisições por minuto.
