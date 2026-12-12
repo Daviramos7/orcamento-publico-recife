@@ -10,7 +10,7 @@
   deve_conter: ["saúde", "R$"]
 
 - pergunta: qual o valor total da despesa fixada para 2023
-  deve_conter: ["7.259.000.000", "despesa"]
+  deve_conter: ["7.259.000.000", "igual importância"]  # só o Art. 2º (p. 13); a resumida p. 1 passava sem ele
 
 - pergunta: como funciona o remanejamento direto no SOFIN
   deve_conter: ["remanejamento", "SOFIN"]
