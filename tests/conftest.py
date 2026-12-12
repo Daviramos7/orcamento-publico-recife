@@ -4,6 +4,9 @@ import pytest
 from pyspark.sql import SparkSession
 
 os.environ.setdefault("SPARK_LOCAL_HOSTNAME", "localhost")
+# Os testes não baixam nem carregam o modelo ONNX de verdade: o lifespan da API dispararia a
+# carga numa thread e o processo abortaria no fim (onnxruntime ainda rodando ao encerrar).
+os.environ.setdefault("ORCAMENTO_PRECARREGAR_EMBEDDER", "0")
 
 
 @pytest.fixture(scope="session")

@@ -3,6 +3,7 @@
 Fonte única para o modo textual (tanto na API leve quanto na camada RAG completa),
 com a mesma semântica OR + ts_rank em text_search_tsv usada na busca híbrida.
 """
+import logging
 from typing import Any, Literal
 
 import psycopg
@@ -13,6 +14,8 @@ from orcamento.rag import CONFIG_FTS, DIMENSAO_EMBEDDING, SCHEMA, TABELA
 from orcamento.rag.tipos import ResultadoBusca
 
 ModoEfetivo = Literal["hibrido", "texto"]
+
+logger = logging.getLogger(__name__)
 
 
 def nome_tabela_fisica(tabela: str = TABELA) -> str:
@@ -62,6 +65,31 @@ def tabela_existe(
     alvo = f"{schema}.{nome_tabela_fisica(tabela)}"
     with conn.cursor() as cur:
         linha = cur.execute("select to_regclass(%s) is not null", (alvo,)).fetchone()
+    if linha is None:
+        return False
+    return bool(linha[0] if not isinstance(linha, dict) else next(iter(linha.values())))
+
+
+def coluna_embedding_existe(
+    conn: psycopg.Connection,
+    schema: str = SCHEMA,
+    tabela: str = TABELA,
+) -> bool:
+    """Retorna True se a tabela física possuir a coluna 'embedding'."""
+    alvo = f"{schema}.{nome_tabela_fisica(tabela)}"
+    with conn.cursor() as cur:
+        linha = cur.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_attribute
+                WHERE attrelid = to_regclass(%s)
+                  AND attname = 'embedding'
+                  AND NOT attisdropped
+            )
+            """,
+            (alvo,),
+        ).fetchone()
     if linha is None:
         return False
     return bool(linha[0] if not isinstance(linha, dict) else next(iter(linha.values())))
@@ -137,19 +165,63 @@ def buscar_com_fallback(
     embed_model: Any = None,
     embed_dim: int = DIMENSAO_EMBEDDING,
 ) -> tuple[ModoEfetivo, list[ResultadoBusca]]:
-    """Usa busca híbrida quando as libs de RAG estão disponíveis; senão degrada para FTS SQL."""
+    """Ordem de fallback: híbrida LlamaIndex -> híbrida leve pronta (ONNX + SQL) -> texto (FTS SQL).
+
+    Nunca bloqueia aguardando download/carga do modelo leve: enquanto o pré-carregamento
+    não terminar (ou se tiver falhado), responde imediatamente em modo 'texto'.
+    """
     try:
         from orcamento.rag.buscar import buscar as buscar_hibrida
     except ImportError:
-        return "texto", buscar_texto(conn, pergunta, k, schema=schema, tabela=tabela)
+        buscar_hibrida = None
 
-    resultados = buscar_hibrida(
-        pergunta,
-        k=k,
-        embed_model=embed_model,
-        schema=schema,
-        tabela=tabela,
-        embed_dim=embed_dim,
-        modo="hibrido",
-    )
-    return "hibrido", resultados
+    if buscar_hibrida is not None:
+        resultados = buscar_hibrida(
+            pergunta,
+            k=k,
+            embed_model=embed_model,
+            schema=schema,
+            tabela=tabela,
+            embed_dim=embed_dim,
+            modo="hibrido",
+        )
+        return "hibrido", resultados
+
+    if coluna_embedding_existe(conn, schema=schema, tabela=tabela):
+        try:
+            from orcamento.rag.busca_leve import buscar_leve
+            from orcamento.rag.embedding_leve import (
+                iniciar_precarregamento_embedder,
+                obter_embedder_leve_se_pronto,
+            )
+
+            embedder_ativo = embed_model
+            if embedder_ativo is None:
+                embedder_ativo = obter_embedder_leve_se_pronto()
+                if embedder_ativo is None:
+                    # Garante o pré-carregamento em segundo plano (idempotente) sem travar.
+                    iniciar_precarregamento_embedder()
+
+            if embedder_ativo is not None:
+                resultados = buscar_leve(
+                    conn,
+                    pergunta,
+                    k=k,
+                    modo="hibrido",
+                    embedder=embedder_ativo,
+                    schema=schema,
+                    tabela=tabela,
+                )
+                return "hibrido", resultados
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Busca híbrida leve indisponível; degradando para modo texto: %s",
+                exc,
+            )
+            if not getattr(conn, "autocommit", True):
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    return "texto", buscar_texto(conn, pergunta, k, schema=schema, tabela=tabela)

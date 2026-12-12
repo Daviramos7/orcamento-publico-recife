@@ -4,8 +4,9 @@ Regra de ouro: as descrições de endpoint e parâmetro são o "manual" do agent
 Elas dizem o que cada rota responde, em que unidade e o que ela NÃO responde.
 """
 import unicodedata
+from contextlib import asynccontextmanager
 from decimal import Decimal
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Literal
 
 import psycopg
@@ -36,6 +37,22 @@ from orcamento.config import dsn
 from orcamento.rag.texto import buscar_com_fallback, tabela_existe
 from orcamento.rag.tipos import citar, formatar_trecho
 
+def _disparar_precarregamento_embedder() -> None:
+    """Inicia o pré-carregamento em segundo plano do embedder leve (idempotente)."""
+    try:
+        from orcamento.rag.embedding_leve import iniciar_precarregamento_embedder
+
+        iniciar_precarregamento_embedder()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _disparar_precarregamento_embedder()
+    yield
+
+
 app = FastAPI(
     title="Receitas e Despesas Públicas do Recife",
     version="0.4.0",
@@ -44,6 +61,7 @@ app = FastAPI(
         "Valores em reais (R$), agregados por mês. Consulte /metadados para saber "
         "o que existe e o que NÃO existe nos dados."
     ),
+    lifespan=_lifespan,
 )
 
 

@@ -376,3 +376,64 @@ def test_ingestao_idempotente_e_busca_pgvector(tmp_path):
         with psycopg.connect(dsn()) as conn:
             conn.execute(f"drop table if exists {SCHEMA}.data_{tabela_teste}")
             conn.commit()
+
+
+def test_paridade_embedding_leve_com_ingestao():
+    """Garante cosseno >= 0.999 (FP32) e >= 0.99 (INT8 padrão) vs criar_embedder() nas 14 perguntas."""
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("tokenizers")
+    from huggingface_hub import hf_hub_download
+    import numpy as np
+
+    from orcamento.rag import MODELO_EMBEDDING
+    from orcamento.rag.embedding_leve import (
+        ARQUIVO_ONNX_FP32,
+        ARQUIVO_ONNX_INT8,
+        ARQUIVO_TOKENIZER_PADRAO,
+        EmbedderLeve,
+    )
+    from orcamento.rag.store import criar_embedder
+
+    caminho_rag = Path("evals/rag_busca.yaml")
+    caminho_casos = Path("evals/casos.yaml")
+    if not caminho_rag.exists() or not caminho_casos.exists():
+        pytest.skip("Arquivos de evals não encontrados neste ambiente")
+
+    try:
+        hf_hub_download(MODELO_EMBEDDING, ARQUIVO_TOKENIZER_PADRAO, local_files_only=True)
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"Tokenizer não disponível no cache local: {exc}")
+
+    variantes: list[tuple[str, float]] = []
+    for arquivo, minimo in ((ARQUIVO_ONNX_INT8, 0.99), (ARQUIVO_ONNX_FP32, 0.999)):
+        try:
+            hf_hub_download(MODELO_EMBEDDING, arquivo, local_files_only=True)
+            variantes.append((arquivo, minimo))
+        except Exception:  # noqa: BLE001
+            continue
+    if not variantes:
+        pytest.skip("Nenhum modelo ONNX disponível no cache local")
+
+    casos_rag = yaml.safe_load(caminho_rag.read_text(encoding="utf-8"))
+    casos_agente = yaml.safe_load(caminho_casos.read_text(encoding="utf-8"))
+    perguntas = [c["pergunta"] for c in casos_rag] + [
+        c["pergunta"] for c in casos_agente if str(c.get("id", "")).startswith("doc_")
+    ]
+    assert len(perguntas) == 14
+
+    emb_ref = criar_embedder()
+    vetores_ref = [
+        np.asarray(emb_ref.get_query_embedding(pergunta), dtype=np.float32)
+        for pergunta in perguntas
+    ]
+
+    for arquivo, minimo in variantes:
+        emb_leve = EmbedderLeve.carregar(MODELO_EMBEDDING, arquivo_onnx=arquivo)
+        cossenos: list[float] = []
+        for pergunta, v_ref in zip(perguntas, vetores_ref):
+            v_leve = np.asarray(emb_leve.gerar_embedding_consulta(pergunta), dtype=np.float32)
+            cos = float(np.dot(v_ref, v_leve) / (np.linalg.norm(v_ref) * np.linalg.norm(v_leve)))
+            cossenos.append(cos)
+        assert min(cossenos) >= minimo, (
+            f"Cosseno mínimo abaixo do limite para {arquivo}: {min(cossenos):.6f} < {minimo}"
+        )

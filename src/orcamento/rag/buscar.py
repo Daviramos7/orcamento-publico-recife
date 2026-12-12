@@ -1,8 +1,6 @@
 """Busca híbrida (vetorial + full-text em português via RRF) sobre os chunks do schema rag."""
 import argparse
-from collections.abc import Hashable, Sequence
 from dataclasses import replace
-from typing import Literal, TypeVar
 
 from llama_index.core import VectorStoreIndex
 from llama_index.core.base.embeddings.base import BaseEmbedding
@@ -12,15 +10,16 @@ import psycopg
 
 from orcamento.config import dsn
 from orcamento.rag import DIMENSAO_EMBEDDING, SCHEMA, TABELA
+from orcamento.rag.fusao import (
+    MODOS_BUSCA,
+    ModoBusca,
+    RRF_K_PADRAO,
+    limite_candidatos_hibrido,
+    rrf,
+)
 from orcamento.rag.store import criar_embedder, criar_vector_store
 from orcamento.rag.texto import buscar_texto_com_ids
 from orcamento.rag.tipos import ResultadoBusca, citar, formatar_trecho
-
-MODOS_BUSCA = ("hibrido", "vetor", "texto")
-ModoBusca = Literal["hibrido", "vetor", "texto"]
-RRF_K_PADRAO = 60
-
-T = TypeVar("T", bound=Hashable)
 
 __all__ = [
     "MODOS_BUSCA",
@@ -32,34 +31,6 @@ __all__ = [
     "formatar_trecho",
     "rrf",
 ]
-
-
-def rrf(listas: Sequence[Sequence[T]], k: int = RRF_K_PADRAO) -> list[tuple[T, float]]:
-    """Combina listas ranqueadas via Reciprocal Rank Fusion (soma de 1 / (k + pos), pos 1-based).
-
-    Retorna lista de (item, score_rrf) em ordem decrescente de score. Em empates exatos,
-    preserva a ordem determinística da primeira aparição nas listas de entrada.
-    """
-    if k <= 0:
-        raise ValueError(f"k deve ser positivo (recebido: {k})")
-
-    scores: dict[T, float] = {}
-    primeira_aparicao: dict[T, int] = {}
-    for lista in listas:
-        vistos_na_lista: set[T] = set()
-        for pos, item in enumerate(lista, start=1):
-            if item in vistos_na_lista:
-                continue
-            vistos_na_lista.add(item)
-            if item not in primeira_aparicao:
-                primeira_aparicao[item] = len(primeira_aparicao)
-            scores[item] = scores.get(item, 0.0) + 1.0 / (k + pos)
-
-    ordenados = sorted(
-        scores.items(),
-        key=lambda par: (-par[1], primeira_aparicao[par[0]]),
-    )
-    return ordenados
 
 
 def _node_para_resultado(node: BaseNode, score: float) -> ResultadoBusca:
@@ -130,7 +101,7 @@ def buscar(
     if modo == "vetor":
         return [res for _, res in _buscar_vetor(store, pergunta, k, embedder)]
 
-    limite_candidatos = max(k * 4, 20)
+    limite_candidatos = limite_candidatos_hibrido(k)
     res_vetor = _buscar_vetor(store, pergunta, limite_candidatos, embedder)
     res_texto = _buscar_texto(pergunta, limite_candidatos, schema=schema, tabela=tabela)
 

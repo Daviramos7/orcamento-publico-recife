@@ -243,6 +243,12 @@ st.markdown(
 # ------------------------------------------------------------------ dados (via API)
 @st.cache_resource
 def cliente_api() -> TestClient:
+    try:
+        from orcamento.rag.embedding_leve import iniciar_precarregamento_embedder
+
+        iniciar_precarregamento_embedder()
+    except Exception:  # noqa: BLE001
+        pass
     return TestClient(api)
 
 

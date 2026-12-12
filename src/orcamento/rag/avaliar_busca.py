@@ -2,16 +2,20 @@
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Literal
 import unicodedata
 
-from llama_index.core.base.embeddings.base import BaseEmbedding
+import psycopg
 import yaml
 
+from orcamento.config import dsn
 from orcamento.rag import DIMENSAO_EMBEDDING, SCHEMA, TABELA
-from orcamento.rag.buscar import MODOS_BUSCA, ModoBusca, ResultadoBusca, buscar
-from orcamento.rag.store import criar_embedder
+from orcamento.rag.fusao import MODOS_BUSCA, ModoBusca
+from orcamento.rag.tipos import ResultadoBusca
 
 ARQUIVO_EVAL_PADRAO = Path("evals/rag_busca.yaml")
+MOTORES_BUSCA = ("auto", "leve", "llamaindex")
+MotorBusca = Literal["auto", "leve", "llamaindex"]
 
 
 @dataclass(frozen=True)
@@ -60,46 +64,90 @@ def carregar_casos(caminho: Path = ARQUIVO_EVAL_PADRAO) -> list[CasoBusca]:
     return casos
 
 
+def _resolver_motor(motor: MotorBusca) -> Literal["leve", "llamaindex"]:
+    if motor not in MOTORES_BUSCA:
+        raise ValueError(
+            f"Motor de busca inválido: {motor!r}. Use um de: {', '.join(MOTORES_BUSCA)}"
+        )
+    if motor != "auto":
+        return motor
+    try:
+        import orcamento.rag.buscar  # noqa: F401
+    except ImportError:
+        return "leve"
+    return "llamaindex"
+
+
 def avaliar(
     casos: list[CasoBusca],
     *,
     modo: ModoBusca = "hibrido",
     k: int = 5,
-    embed_model: BaseEmbedding | None = None,
+    embed_model: Any = None,
     schema: str = SCHEMA,
     tabela: str = TABELA,
     embed_dim: int = DIMENSAO_EMBEDDING,
+    motor: MotorBusca = "auto",
 ) -> list[ResultadoCaso]:
     """Executa a busca para cada caso e mede hit@k."""
+    motor_efetivo = _resolver_motor(motor)
+    resultados_eval: list[ResultadoCaso] = []
+
+    if motor_efetivo == "llamaindex":
+        from orcamento.rag.buscar import buscar
+        from orcamento.rag.store import criar_embedder
+
+        embedder = embed_model
+        if embedder is None and modo != "texto":
+            embedder = criar_embedder()
+
+        for caso in casos:
+            hits = buscar(
+                caso.pergunta,
+                k=k,
+                embed_model=embedder,
+                schema=schema,
+                tabela=tabela,
+                embed_dim=embed_dim,
+                modo=modo,
+            )
+            resultados_eval.append(_avaliar_caso(caso, hits))
+        return resultados_eval
+
+    from orcamento.rag.busca_leve import buscar_leve
+    from orcamento.rag.embedding_leve import obter_embedder_leve
+
     embedder = embed_model
     if embedder is None and modo != "texto":
-        embedder = criar_embedder()
+        embedder = obter_embedder_leve()
 
-    resultados_eval: list[ResultadoCaso] = []
-    for caso in casos:
-        hits = buscar(
-            caso.pergunta,
-            k=k,
-            embed_model=embedder,
-            schema=schema,
-            tabela=tabela,
-            embed_dim=embed_dim,
-            modo=modo,
-        )
-        posicao: int | None = None
-        for idx, res in enumerate(hits, start=1):
-            if trecho_contem_termos(res.trecho, caso.deve_conter):
-                posicao = idx
-                break
-        resultados_eval.append(
-            ResultadoCaso(
-                caso=caso,
-                acertou=posicao is not None,
-                posicao_acerto=posicao,
-                top_resultado=hits[0] if hits else None,
+    with psycopg.connect(dsn()) as conn:
+        for caso in casos:
+            hits = buscar_leve(
+                conn,
+                caso.pergunta,
+                k=k,
+                modo=modo,
+                embedder=embedder,
+                schema=schema,
+                tabela=tabela,
             )
-        )
+            resultados_eval.append(_avaliar_caso(caso, hits))
     return resultados_eval
+
+
+def _avaliar_caso(caso: CasoBusca, hits: list[ResultadoBusca]) -> ResultadoCaso:
+    posicao: int | None = None
+    for idx, res in enumerate(hits, start=1):
+        if trecho_contem_termos(res.trecho, caso.deve_conter):
+            posicao = idx
+            break
+    return ResultadoCaso(
+        caso=caso,
+        acertou=posicao is not None,
+        posicao_acerto=posicao,
+        top_resultado=hits[0] if hits else None,
+    )
 
 
 def main() -> None:
@@ -109,6 +157,12 @@ def main() -> None:
         choices=MODOS_BUSCA,
         default="hibrido",
         help="Modo de busca: hibrido, vetor ou texto (padrão: hibrido)",
+    )
+    parser.add_argument(
+        "--motor",
+        choices=MOTORES_BUSCA,
+        default="auto",
+        help="Motor de busca: auto, leve (ONNX + SQL) ou llamaindex (padrão: auto)",
     )
     parser.add_argument(
         "-k",
@@ -126,7 +180,8 @@ def main() -> None:
     args = parser.parse_args()
 
     casos = carregar_casos(args.arquivo)
-    resultados = avaliar(casos, modo=args.modo, k=args.top_k)
+    motor_efetivo = _resolver_motor(args.motor)
+    resultados = avaliar(casos, modo=args.modo, k=args.top_k, motor=motor_efetivo)
 
     acertos = 0
     for idx, res in enumerate(resultados, start=1):
@@ -139,7 +194,7 @@ def main() -> None:
 
     total = len(resultados)
     taxa = (acertos / total) * 100.0 if total else 0.0
-    print(f"hit@{args.top_k} ({args.modo}): {acertos}/{total} ({taxa:.1f}%)")
+    print(f"hit@{args.top_k} ({args.modo}, motor={motor_efetivo}): {acertos}/{total} ({taxa:.1f}%)")
 
 
 if __name__ == "__main__":
