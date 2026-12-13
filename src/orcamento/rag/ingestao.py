@@ -20,6 +20,13 @@ from orcamento.rag import (
     SCHEMA,
     TABELA,
 )
+from orcamento.rag.cabecalho import (
+    FAIXA_CABECALHO_RODAPE,
+    LIMIAR_REPETICAO_PAGINAS,
+    LinhaPagina,
+    LinhaRemovida,
+    remover_cabecalhos_rodapes,
+)
 from orcamento.rag.corpus import (
     CORPUS_PADRAO,
     PASTA_DOCS_PADRAO,
@@ -41,32 +48,77 @@ class ResumoDocumento:
     paginas_sem_texto: int
     chunks: int
     chunks_descartados: int = 0
+    linhas_removidas: tuple[LinhaRemovida, ...] = ()
 
 
-def extrair_documentos_pdf(doc: DocumentoCorpus) -> tuple[list[Document], int, int]:
-    """Lê o PDF página a página (1-based) via PyMuPDF e conta páginas sem texto extraível."""
-    documentos: list[Document] = []
-    paginas_sem_texto = 0
+def _extrair_linhas_pagina(pagina: fitz.Page) -> list[LinhaPagina]:
+    """Extrai linhas de texto com coordenadas verticais normalizadas (0..1) via PyMuPDF."""
+    altura = float(pagina.rect.height) or 1.0
+    linhas: list[LinhaPagina] = []
+    dados = pagina.get_text("dict")
+    for bloco in dados.get("blocks", []):
+        if bloco.get("type") != 0:
+            continue
+        for linha in bloco.get("lines", []):
+            texto = "".join(span.get("text", "") for span in linha.get("spans", [])).replace(
+                "\x00", ""
+            )
+            _, y0, _, y1 = linha["bbox"]
+            linhas.append(LinhaPagina(texto=texto, y0_rel=y0 / altura, y1_rel=y1 / altura))
+    return linhas
+
+
+def _extrair_documentos_pdf_com_relatorio(
+    doc: DocumentoCorpus,
+    *,
+    limiar_paginas: float = LIMIAR_REPETICAO_PAGINAS,
+    faixa: float = FAIXA_CABECALHO_RODAPE,
+) -> tuple[list[Document], int, int, list[LinhaRemovida]]:
+    """Lê o PDF página a página (1-based), remove cabeçalhos/rodapés repetidos e retorna relatório."""
     with fitz.open(doc.caminho) as pdf:
         total_paginas = len(pdf)
-        for num_pagina, pagina in enumerate(pdf, start=1):
-            texto = pagina.get_text("text").replace("\x00", "").strip()
-            if not texto:
-                paginas_sem_texto += 1
-                continue
-            documentos.append(
-                Document(
-                    text=texto,
-                    metadata={
-                        "documento": doc.id,
-                        "titulo": doc.titulo,
-                        "pagina": num_pagina,
-                        "url": doc.url,
-                    },
-                    excluded_embed_metadata_keys=METADADOS_FORA_DO_EMBED,
-                    excluded_llm_metadata_keys=["url"],
-                )
+        linhas_por_pagina = [_extrair_linhas_pagina(pagina) for pagina in pdf]
+
+    textos_limpos, removidas = remover_cabecalhos_rodapes(
+        linhas_por_pagina,
+        limiar_paginas=limiar_paginas,
+        faixa=faixa,
+    )
+
+    documentos: list[Document] = []
+    paginas_sem_texto = 0
+    for num_pagina, texto in enumerate(textos_limpos, start=1):
+        if not texto:
+            paginas_sem_texto += 1
+            continue
+        documentos.append(
+            Document(
+                text=texto,
+                metadata={
+                    "documento": doc.id,
+                    "titulo": doc.titulo,
+                    "pagina": num_pagina,
+                    "url": doc.url,
+                },
+                excluded_embed_metadata_keys=METADADOS_FORA_DO_EMBED,
+                excluded_llm_metadata_keys=["url"],
             )
+        )
+    return documentos, total_paginas, paginas_sem_texto, removidas
+
+
+def extrair_documentos_pdf(
+    doc: DocumentoCorpus,
+    *,
+    limiar_paginas: float = LIMIAR_REPETICAO_PAGINAS,
+    faixa: float = FAIXA_CABECALHO_RODAPE,
+) -> tuple[list[Document], int, int]:
+    """Lê o PDF página a página (1-based) via PyMuPDF removendo cabeçalhos/rodapés repetidos."""
+    documentos, total_paginas, paginas_sem_texto, _ = _extrair_documentos_pdf_com_relatorio(
+        doc,
+        limiar_paginas=limiar_paginas,
+        faixa=faixa,
+    )
     return documentos, total_paginas, paginas_sem_texto
 
 
@@ -125,6 +177,8 @@ def ingerir(
     chunk_size: int = CHUNK_SIZE,
     chunk_overlap: int = CHUNK_OVERLAP,
     min_caracteres: int = MIN_CARACTERES_ALFANUMERICOS,
+    limiar_paginas: float = LIMIAR_REPETICAO_PAGINAS,
+    faixa: float = FAIXA_CABECALHO_RODAPE,
 ) -> list[ResumoDocumento]:
     """Executa a ingestão completa e idempotente do corpus no pgvector."""
     inicio = time.perf_counter()
@@ -133,7 +187,11 @@ def ingerir(
     todos_nos: list[BaseNode] = []
     resumos: list[ResumoDocumento] = []
     for doc in corpus:
-        docs_pagina, total_paginas, sem_texto = extrair_documentos_pdf(doc)
+        docs_pagina, total_paginas, sem_texto, removidas = _extrair_documentos_pdf_com_relatorio(
+            doc,
+            limiar_paginas=limiar_paginas,
+            faixa=faixa,
+        )
         nos_doc = gerar_nos(docs_pagina, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         nos_filtrados, descartados = filtrar_nos_curtos(nos_doc, min_caracteres=min_caracteres)
         todos_nos.extend(nos_filtrados)
@@ -144,13 +202,20 @@ def ingerir(
             paginas_sem_texto=sem_texto,
             chunks=len(nos_filtrados),
             chunks_descartados=descartados,
+            linhas_removidas=tuple(removidas),
         )
         resumos.append(resumo)
         print(
             f"[{resumo.documento}] paginas={resumo.paginas_total} "
             f"(com_texto={resumo.paginas_com_texto}, sem_texto={resumo.paginas_sem_texto}) "
-            f"chunks={resumo.chunks} descartados={resumo.chunks_descartados}"
+            f"chunks={resumo.chunks} descartados={resumo.chunks_descartados} "
+            f"cabecalhos_removidos={len(resumo.linhas_removidas)}"
         )
+        for item in resumo.linhas_removidas:
+            print(
+                f"  - removida ({item.regiao}, {item.paginas}/{resumo.paginas_total} pags): "
+                f"{item.texto!r}"
+            )
 
     recriar_tabela(schema=schema, tabela=tabela)
     store = criar_vector_store(

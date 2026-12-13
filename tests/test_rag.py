@@ -149,6 +149,45 @@ def test_metadados_de_pagina_e_paginas_sem_texto(tmp_path):
     assert "créditos suplementares" in nos[1].get_content()
 
 
+def test_extrair_pdf_remove_cabecalho_rodape_e_preserva_miolo(tmp_path):
+    pdf_path = tmp_path / "loa-cabecalho.pdf"
+    pdf = fitz.open()
+    for idx in range(1, 5):
+        pagina = pdf.new_page(width=595, height=842)
+        pagina.insert_text((72, 24), "PREFEITURA DO RECIFE")  # topo (< 8%)
+        pagina.insert_text((72, 40), "ORÇAMENTO ANUAL 2023")  # topo (< 8%)
+        pagina.insert_text((480, 52), "R$ 1,00")  # unidade monetária no topo: deve ficar
+        pagina.insert_text((72, 400), f"Conteúdo principal da página {idx}.")
+        if idx == 2:
+            pagina.insert_text((72, 430), "PREFEITURA DO RECIFE")  # mesma frase no miolo
+        pagina.insert_text((72, 825), "Lei nº 19.006/2022")  # rodapé (> 92%)
+    pdf.save(pdf_path)
+    pdf.close()
+
+    doc = DocumentoCorpus(
+        id="loa-cabecalho",
+        titulo="LOA Cabeçalho Teste",
+        url="https://exemplo.test/loa-cabecalho.pdf",
+        sha256=sha256_arquivo(pdf_path),
+        paginas=4,
+        caminho=pdf_path,
+    )
+
+    docs_pagina, total_paginas, sem_texto = extrair_documentos_pdf(doc)
+    assert total_paginas == 4
+    assert sem_texto == 0
+    assert [d.metadata["pagina"] for d in docs_pagina] == [1, 2, 3, 4]
+    assert "PREFEITURA DO RECIFE" not in docs_pagina[0].text
+    assert "ORÇAMENTO ANUAL 2023" not in docs_pagina[0].text
+    assert "Lei nº 19.006/2022" not in docs_pagina[0].text
+    assert "R$ 1,00" in docs_pagina[0].text
+    assert "Conteúdo principal da página 1." in docs_pagina[0].text
+    # Na página 2, a ocorrência no meio da página deve permanecer.
+    assert "PREFEITURA DO RECIFE" in docs_pagina[1].text
+    assert "R$ 1,00" in docs_pagina[1].text
+    assert "Conteúdo principal da página 2." in docs_pagina[1].text
+
+
 def test_prefixos_e5_passagem_e_consulta():
     spy = SpyMockEmbedding(embed_dim=16)
     embedder = E5Embedding(spy)
