@@ -229,7 +229,7 @@ class TrechoDocumento(BaseModel):
     url: str = Field(description="URL pública do documento oficial")
 
 
-class BuscaDocumentos(BaseModel):
+class BuscaDocumentos(RespostaComAno):
     pergunta: str = Field(description="Consulta enviada na busca")
     modo: Literal["hibrido", "texto"] = Field(
         description="Modo efetivamente usado: 'hibrido' (vetor + texto PT via RRF) ou 'texto' (FTS SQL)"

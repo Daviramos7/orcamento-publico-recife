@@ -11,3 +11,7 @@ ROTULOS_CITACAO: dict[str, str] = {
     "loa-2023": "LOA 2023",
     "loa-2023-resumida": "LOA 2023 (resumida)",
 }
+ANOS_DOCUMENTOS: dict[str, int] = {
+    "loa-2023": 2023,
+    "loa-2023-resumida": 2023,
+}

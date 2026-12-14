@@ -67,7 +67,7 @@ def test_prompt_v4_e_v1_mais_regra_de_documentos_e_padrao_segue_v1():
 
 
 def _resultado_documentos(trecho: str) -> str:
-    return json.dumps({"pergunta": "x", "modo": "texto", "resultados": [{
+    return json.dumps({"anos_dos_dados": [2023], "pergunta": "x", "modo": "texto", "resultados": [{
         "documento": "loa-2023", "titulo": "LOA 2023", "pagina": 13, "citacao": "LOA 2023, p. 13",
         "trecho": trecho, "score": 0.5, "url": "https://exemplo.invalid/loa.pdf"}]})
 
@@ -101,7 +101,7 @@ def test_agente_com_documentos_busca_cita_numero_do_trecho_sem_alerta_e_sem_guar
 
 
 def test_guardrail_ano_nao_age_quando_so_documentos_busca_foi_chamada():
-    # documentos_busca não devolve anos_dos_dados: o guardrail só age com essa base.
+    # documentos_busca devolve anos_dos_dados=[2023]; pergunta sobre 2023 segue sem guardrail.
     tool = _resultado_documentos("Art. 6º fica o Poder Executivo autorizado a abrir créditos "
                                  "suplementares até 15% do total da despesa fixada.")
     texto = "Autoriza créditos suplementares até 15% da despesa fixada (LOA 2023, p. 20)."
@@ -111,6 +111,47 @@ def test_guardrail_ano_nao_age_quando_so_documentos_busca_foi_chamada():
     ])
     resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
         "O que a LOA 2023 diz sobre créditos suplementares?")
+    assert resp.guardrail is None and resp.texto == texto
+
+
+def test_guardrail_ano_age_em_documentos_busca_para_ano_ausente():
+    tool = _resultado_documentos("Art. 6º fica o Poder Executivo autorizado a abrir créditos "
+                                 "suplementares até 15% do total da despesa fixada.")
+    texto = "Autoriza créditos suplementares até 15% da despesa fixada (LOA 2023, p. 20)."
+    llm = LLMFalso([
+        _msg(tool_calls=[_tool_call("c1", "documentos_busca", {"q": "créditos suplementares"})]),
+        _msg(content=texto),
+    ])
+    resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
+        "O que a LOA 2021 diz sobre créditos suplementares?")
+    assert resp.guardrail == "ano [2021] fora de [2023]"
+    assert resp.texto.startswith(FRASE_SEM_DADO)
+    assert "2023" in resp.texto and "2021" in resp.texto
+    assert resp.texto_llm == texto
+
+
+def test_guardrail_ano_ignora_ano_de_numero_de_lei_com_ano_valido():
+    tool = _resultado_documentos("Art. 6º fica o Poder Executivo autorizado a abrir créditos "
+                                 "suplementares até 15% do total da despesa fixada.")
+    texto = "Autoriza créditos suplementares até 15% da despesa fixada (LOA 2023, p. 20)."
+    llm = LLMFalso([
+        _msg(tool_calls=[_tool_call("c1", "documentos_busca", {"q": "créditos suplementares"})]),
+        _msg(content=texto),
+    ])
+    resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
+        "Segundo a Lei 18.955/2022, o que a LOA 2023 diz sobre créditos suplementares?")
+    assert resp.guardrail is None and resp.texto == texto
+
+
+def test_guardrail_ano_ignora_ano_de_numero_de_lei_sem_ano_solto():
+    tool = _resultado_documentos("Art. 6º observados os preceitos da Lei 4.320/1964.")
+    texto = "Segue os preceitos da Lei 4.320/1964 (LOA 2023, p. 13)."
+    llm = LLMFalso([
+        _msg(tool_calls=[_tool_call("c1", "documentos_busca", {"q": "Lei 4.320/1964"})]),
+        _msg(content=texto),
+    ])
+    resp = Agente(llm, "falso", [], lambda n, a: (True, tool)).perguntar(
+        "O que diz a Lei 4.320/1964 sobre créditos suplementares?")
     assert resp.guardrail is None and resp.texto == texto
 
 

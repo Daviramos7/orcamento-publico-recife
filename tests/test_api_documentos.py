@@ -134,6 +134,20 @@ def test_busca_so_stopwords_retorna_lista_vazia(cliente):
     assert dados["resultados"] == []
 
 
+def test_busca_devolve_anos_dos_dados_mesmo_sem_resultados(cliente):
+    resp_com = cliente.get("/documentos/busca", params={"q": "abertura de créditos suplementares"})
+    assert resp_com.status_code == 200
+    dados_com = resp_com.json()
+    assert dados_com["anos_dos_dados"] == [2023]
+    assert len(dados_com["resultados"]) >= 1
+
+    resp_vazia = cliente.get("/documentos/busca", params={"q": "de para com em por"})
+    assert resp_vazia.status_code == 200
+    dados_vazia = resp_vazia.json()
+    assert dados_vazia["resultados"] == []
+    assert dados_vazia["anos_dos_dados"] == [2023]
+
+
 def test_busca_injecao_sql_nao_afeta_tabela(cliente):
     payload = "'; drop table rag.data_chunks; --"
     resp = cliente.get("/documentos/busca", params={"q": payload})

@@ -250,7 +250,8 @@ def aplicar_guardrail_ano(resp: RespostaAgente) -> RespostaAgente:
     sobre 2022 com o valor de 2023, ignorando anos_dos_dados; o detector de números não pega
     isso porque o valor existe.
     """
-    anos_pergunta = {int(a) for a in re.findall(r"\b(19[9]\d|20\d\d)\b", resp.pergunta)}
+    # Ignora ano logo depois de "/" (número de norma, ex.: 19.006/2022, 4.320/1964).
+    anos_pergunta = {int(a) for a in re.findall(r"(?<!/)\b(19[9]\d|20\d\d)\b", resp.pergunta)}
     anos_dados = _anos_nos_resultados([c.resultado for c in resp.chamadas if c.ok])
     if not anos_pergunta or not anos_dados:
         return resp

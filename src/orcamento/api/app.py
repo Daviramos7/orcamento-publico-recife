@@ -34,6 +34,7 @@ from orcamento.api.modelos import (
     TrechoDocumento,
 )
 from orcamento.config import dsn
+from orcamento.rag import ANOS_DOCUMENTOS
 from orcamento.rag.texto import buscar_com_fallback, tabela_existe
 from orcamento.rag.tipos import citar, formatar_trecho
 
@@ -519,6 +520,7 @@ def documentos_busca(
 
     modo, itens = buscar_com_fallback(conn, pergunta, k=k)
     return BuscaDocumentos(
+        anos_dos_dados=sorted(set(ANOS_DOCUMENTOS.values())),
         pergunta=pergunta,
         modo=modo,
         resultados=[
