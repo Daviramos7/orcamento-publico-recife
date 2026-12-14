@@ -470,6 +470,7 @@ def test_fallback_precarregamento_falhou_responde_texto_e_loga(monkeypatch, capl
     eventos: list[str] = []
 
     monkeypatch.setitem(sys.modules, "orcamento.rag.buscar", None)
+    monkeypatch.setattr(modulo_embedding, "_dormir", lambda _s: None)
 
     def carregar_falha(cls, *_a, **_kw):
         nonlocal tentativas
@@ -492,13 +493,178 @@ def test_fallback_precarregamento_falhou_responde_texto_e_loga(monkeypatch, capl
         assert status_embedder_leve() == "falhou"
         assert any("Falha ao pré-carregar embedder leve" in r.message for r in caplog.records)
 
-        # Buscas seguintes seguem em texto sem tentar baixar de novo.
+        # Buscas seguintes (antes do intervalo de nova rodada) seguem em texto sem tentar baixar de novo.
         modo, res = modulo_texto.buscar_com_fallback(_FakeConn(), "créditos suplementares", k=3)
         assert modo == "texto"
         assert res[0].trecho == "texto"
-        assert tentativas == 1
+        assert tentativas == modulo_embedding.TENTATIVAS_PRECARREGAMENTO
         assert eventos == ["texto"]
     finally:
+        limpar_cache_embedder_leve()
+
+
+def test_precarregamento_retry_falha_duas_vezes_e_funciona_na_terceira(monkeypatch, caplog):
+    limpar_cache_embedder_leve()
+    esperas: list[float] = []
+    chamadas = 0
+
+    monkeypatch.setattr(modulo_embedding, "_dormir", esperas.append)
+
+    def carregar_flaky(cls, *_a, **_kw):
+        nonlocal chamadas
+        chamadas += 1
+        if chamadas < 3:
+            raise OSError(f"erro temporario {chamadas}")
+        return "embedder-na-terceira"
+
+    monkeypatch.setattr(EmbedderLeve, "carregar", classmethod(carregar_flaky))
+    try:
+        with caplog.at_level(logging.WARNING, logger="orcamento.rag.embedding_leve"):
+            assert iniciar_precarregamento_embedder("m-retry-ok") is True
+            assert aguardar_precarregamento_embedder("m-retry-ok", timeout=5) is True
+
+        assert status_embedder_leve("m-retry-ok") == "pronto"
+        assert obter_embedder_leve_se_pronto("m-retry-ok") == "embedder-na-terceira"
+        assert chamadas == 3
+        assert esperas == [2.0, 4.0]
+        mensagens = [r.message for r in caplog.records]
+        assert len(mensagens) == 2
+        assert "1/3" in mensagens[0]
+        assert "2/3" in mensagens[1]
+    finally:
+        limpar_cache_embedder_leve()
+
+
+def test_precarregamento_retry_falha_tres_vezes_marca_falhou_e_registra_horario(monkeypatch, caplog):
+    limpar_cache_embedder_leve()
+    esperas: list[float] = []
+    chamadas = 0
+
+    monkeypatch.setattr(modulo_embedding, "_dormir", esperas.append)
+    monkeypatch.setattr(modulo_embedding, "_agora", lambda: 250.5)
+
+    def carregar_sempre_falha(cls, *_a, **_kw):
+        nonlocal chamadas
+        chamadas += 1
+        raise OSError(f"erro persistente {chamadas}")
+
+    monkeypatch.setattr(EmbedderLeve, "carregar", classmethod(carregar_sempre_falha))
+    try:
+        with caplog.at_level(logging.WARNING, logger="orcamento.rag.embedding_leve"):
+            assert iniciar_precarregamento_embedder("m-retry-falha") is True
+            assert aguardar_precarregamento_embedder("m-retry-falha", timeout=5) is False
+
+        assert status_embedder_leve("m-retry-falha") == "falhou"
+        assert chamadas == 3
+        assert esperas == [2.0, 4.0]
+        chave = modulo_embedding._chave_cache("m-retry-falha")
+        estado = modulo_embedding._ESTADOS[chave]
+        assert estado.falhou_em == 250.5
+        mensagens = [r.message for r in caplog.records]
+        assert len(mensagens) == 3
+        assert "1/3" in mensagens[0]
+        assert "2/3" in mensagens[1]
+        assert "3/3" in mensagens[2]
+    finally:
+        limpar_cache_embedder_leve()
+
+
+def test_precarregamento_apos_falha_nao_dispara_antes_do_intervalo(monkeypatch):
+    limpar_cache_embedder_leve()
+    tempo = [100.0]
+    chamadas = 0
+
+    monkeypatch.setattr(modulo_embedding, "_dormir", lambda _s: None)
+    monkeypatch.setattr(modulo_embedding, "_agora", lambda: tempo[0])
+
+    def carregar_sempre_falha(cls, *_a, **_kw):
+        nonlocal chamadas
+        chamadas += 1
+        raise OSError("erro de rede")
+
+    monkeypatch.setattr(EmbedderLeve, "carregar", classmethod(carregar_sempre_falha))
+    try:
+        assert iniciar_precarregamento_embedder("m-antes-60s") is True
+        assert aguardar_precarregamento_embedder("m-antes-60s", timeout=5) is False
+        assert status_embedder_leve("m-antes-60s") == "falhou"
+        assert chamadas == 3
+
+        tempo[0] = 159.9
+        assert iniciar_precarregamento_embedder("m-antes-60s") is False
+        assert chamadas == 3
+    finally:
+        limpar_cache_embedder_leve()
+
+
+def test_precarregamento_apos_intervalo_dispara_nova_rodada_e_fica_pronto(monkeypatch):
+    limpar_cache_embedder_leve()
+    tempo = [100.0]
+    chamadas = 0
+
+    monkeypatch.setattr(modulo_embedding, "_dormir", lambda _s: None)
+    monkeypatch.setattr(modulo_embedding, "_agora", lambda: tempo[0])
+
+    def carregar_recupera_na_segunda_rodada(cls, *_a, **_kw):
+        nonlocal chamadas
+        chamadas += 1
+        if chamadas <= 3:
+            raise OSError("indisponivel na rodada 1")
+        return "embedder-recuperado"
+
+    monkeypatch.setattr(EmbedderLeve, "carregar", classmethod(carregar_recupera_na_segunda_rodada))
+    try:
+        assert iniciar_precarregamento_embedder("m-nova-rodada") is True
+        assert aguardar_precarregamento_embedder("m-nova-rodada", timeout=5) is False
+        assert status_embedder_leve("m-nova-rodada") == "falhou"
+        assert chamadas == 3
+
+        tempo[0] = 160.0
+        assert iniciar_precarregamento_embedder("m-nova-rodada") is True
+        assert aguardar_precarregamento_embedder("m-nova-rodada", timeout=5) is True
+        assert status_embedder_leve("m-nova-rodada") == "pronto"
+        assert obter_embedder_leve_se_pronto("m-nova-rodada") == "embedder-recuperado"
+        assert chamadas == 4
+    finally:
+        limpar_cache_embedder_leve()
+
+
+def test_precarregamento_carregando_ou_pronto_continua_retornando_false(monkeypatch):
+    limpar_cache_embedder_leve()
+    tempo = [100.0]
+    iniciou = threading.Event()
+    liberar = threading.Event()
+    chamadas = 0
+
+    monkeypatch.setattr(modulo_embedding, "_dormir", lambda _s: None)
+    monkeypatch.setattr(modulo_embedding, "_agora", lambda: tempo[0])
+
+    def carregar_lento(cls, *_a, **_kw):
+        nonlocal chamadas
+        chamadas += 1
+        iniciou.set()
+        liberar.wait(timeout=5)
+        return "embedder-ok"
+
+    monkeypatch.setattr(EmbedderLeve, "carregar", classmethod(carregar_lento))
+    try:
+        assert iniciar_precarregamento_embedder("m-reg-estados") is True
+        assert iniciou.wait(timeout=5)
+        assert status_embedder_leve("m-reg-estados") == "carregando"
+
+        # Mesmo com tempo avançado além de 60s, "carregando" continua retornando False.
+        tempo[0] = 1000.0
+        assert iniciar_precarregamento_embedder("m-reg-estados") is False
+
+        liberar.set()
+        assert aguardar_precarregamento_embedder("m-reg-estados", timeout=5) is True
+        assert status_embedder_leve("m-reg-estados") == "pronto"
+
+        # Mesmo com tempo avançado, "pronto" continua retornando False.
+        tempo[0] = 2000.0
+        assert iniciar_precarregamento_embedder("m-reg-estados") is False
+        assert chamadas == 1
+    finally:
+        liberar.set()
         limpar_cache_embedder_leve()
 
 

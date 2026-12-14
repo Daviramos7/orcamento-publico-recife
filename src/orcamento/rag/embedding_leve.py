@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any, Literal, Protocol
 
 import numpy as np
@@ -28,6 +29,12 @@ VAR_CACHE_DIR = "ORCAMENTO_EMBEDDING_CACHE_DIR"
 VAR_ONNX_FILE = "ORCAMENTO_EMBEDDING_ONNX_FILE"
 VAR_PRECARREGAR = "ORCAMENTO_PRECARREGAR_EMBEDDER"
 _VALORES_DESLIGADO = {"0", "false", "nao", "não", "off", "no"}
+TENTATIVAS_PRECARREGAMENTO = 3
+ESPERA_BASE_S = 2.0
+INTERVALO_NOVA_RODADA_S = 60.0
+
+_dormir = time.sleep
+_agora = time.monotonic
 
 _ALIASES_ONNX: dict[str, str] = {
     "int8": ARQUIVO_ONNX_INT8,
@@ -191,6 +198,7 @@ class _EstadoPrecarregamento:
     status: StatusEmbedder = "carregando"
     embedder: EmbedderLeve | None = None
     erro: Exception | None = None
+    falhou_em: float | None = None
     thread: threading.Thread | None = None
     evento: threading.Event = field(default_factory=threading.Event)
 
@@ -214,30 +222,57 @@ def _carregar_em_segundo_plano(
     estado: _EstadoPrecarregamento,
 ) -> None:
     modelo, pasta_cache, arquivo_resolvido = chave
+    ultimo_erro: Exception | None = None
     try:
-        instancia = EmbedderLeve.carregar(
-            modelo=modelo,
-            cache_dir=pasta_cache,
-            arquivo_onnx=arquivo_resolvido,
-        )
-    except Exception as exc:  # noqa: BLE001
+        for tentativa in range(1, TENTATIVAS_PRECARREGAMENTO + 1):
+            with _LOCK_CACHE:
+                if _ESTADOS.get(chave) is not estado:
+                    return
+            try:
+                instancia = EmbedderLeve.carregar(
+                    modelo=modelo,
+                    cache_dir=pasta_cache,
+                    arquivo_onnx=arquivo_resolvido,
+                )
+            except Exception as exc:  # noqa: BLE001
+                ultimo_erro = exc
+                if tentativa < TENTATIVAS_PRECARREGAMENTO:
+                    espera = ESPERA_BASE_S * (2 ** (tentativa - 1))
+                    logger.warning(
+                        "Falha ao pré-carregar embedder leve (%s / %s), tentativa %d/%d; nova tentativa em %.1fs: %s",
+                        modelo,
+                        arquivo_resolvido,
+                        tentativa,
+                        TENTATIVAS_PRECARREGAMENTO,
+                        espera,
+                        exc,
+                    )
+                    _dormir(espera)
+                else:
+                    logger.warning(
+                        "Falha ao pré-carregar embedder leve (%s / %s), tentativa %d/%d; buscas seguirão em modo texto: %s",
+                        modelo,
+                        arquivo_resolvido,
+                        tentativa,
+                        TENTATIVAS_PRECARREGAMENTO,
+                        exc,
+                    )
+            else:
+                with _LOCK_CACHE:
+                    if _ESTADOS.get(chave) is estado:
+                        _CACHE_EMBEDDERS[chave] = instancia
+                        estado.embedder = instancia
+                        estado.erro = None
+                        estado.falhou_em = None
+                        estado.status = "pronto"
+                logger.info("Embedder leve pronto (%s / %s).", modelo, arquivo_resolvido)
+                return
+
         with _LOCK_CACHE:
             if _ESTADOS.get(chave) is estado:
-                estado.erro = exc
+                estado.erro = ultimo_erro
+                estado.falhou_em = _agora()
                 estado.status = "falhou"
-        logger.warning(
-            "Falha ao pré-carregar embedder leve (%s / %s); buscas seguirão em modo texto: %s",
-            modelo,
-            arquivo_resolvido,
-            exc,
-        )
-    else:
-        with _LOCK_CACHE:
-            if _ESTADOS.get(chave) is estado:
-                _CACHE_EMBEDDERS[chave] = instancia
-                estado.embedder = instancia
-                estado.status = "pronto"
-        logger.info("Embedder leve pronto (%s / %s).", modelo, arquivo_resolvido)
     finally:
         estado.evento.set()
 
@@ -255,15 +290,26 @@ def iniciar_precarregamento_embedder(
 ) -> bool:
     """Dispara carga do embedder em thread daemon (idempotente por chave).
 
-    Retorna True se iniciou uma nova carga agora; False se já está carregando, pronto, falhou
-    ou se o pré-carregamento está desligado por ORCAMENTO_PRECARREGAR_EMBEDDER.
+    Cada rodada tenta até ``TENTATIVAS_PRECARREGAMENTO`` vezes com backoff exponencial.
+    Retorna True se iniciou uma nova carga agora; False se já está carregando, pronto,
+    aguardando ``INTERVALO_NOVA_RODADA_S`` após uma falha ou se o pré-carregamento
+    está desligado por ORCAMENTO_PRECARREGAR_EMBEDDER.
     """
     if not precarregamento_habilitado():
         return False
     chave = _chave_cache(modelo, cache_dir=cache_dir, arquivo_onnx=arquivo_onnx)
     with _LOCK_CACHE:
-        if chave in _CACHE_EMBEDDERS or chave in _ESTADOS:
+        if chave in _CACHE_EMBEDDERS:
             return False
+        existente = _ESTADOS.get(chave)
+        if existente is not None:
+            if existente.status != "falhou":
+                return False
+            if (
+                existente.falhou_em is not None
+                and (_agora() - existente.falhou_em) < INTERVALO_NOVA_RODADA_S
+            ):
+                return False
         estado = _EstadoPrecarregamento(status="carregando")
         thread = threading.Thread(
             target=_carregar_em_segundo_plano,
@@ -369,6 +415,7 @@ def obter_embedder_leve(
         with _LOCK_CACHE:
             if _ESTADOS.get(chave) is estado_proprio:
                 estado_proprio.erro = exc
+                estado_proprio.falhou_em = _agora()
                 estado_proprio.status = "falhou"
         estado_proprio.evento.set()
         raise
