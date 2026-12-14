@@ -147,9 +147,11 @@ documento e a página com outra redação. O verificador também passou a ignora
 | 19 | qwen2.5-7b-8k | antigo (substring) | 50% | — | `20261213-0415_*` |
 | 20 | gemini-3.5-flash-lite | **novo** (documento + página exata) | **100%** (100 / 100 / 100) | 0,3² | `20261214-2111_*` |
 | 21 | qwen2.5-7b-8k | **novo** (documento + página exata) | 50% (50 / 50 / 50) | 0 | `20261214-2113_*` |
+| 22 | gemini-3.5-flash-lite | novo; checagem pós-fix do guardrail (x1) | 100% | 0 | `20261214-2151_*` |
 
 ² Na 3ª repetição, `doc_creditos_suplementares` teve `4.320` e `18.955` marcados sem suporte.
-Parecem números de lei que o filtro de norma não pegou (falso positivo provável, a conferir).
+Eram números de lei que o filtro de norma não pegou ("Leis Federais nº 4.320/1964 e nº 18.955/2022":
+plural e lista). Falso positivo confirmado e corrigido no verificador depois da rodada 20.
 
 - **Gemini:** `doc_creditos_suplementares` passou de 1/3 (18) para 3/3 (20). A reavaliação offline
   das respostas da 18 com o critério novo já dava 3/3: a diferença é critério, não modelo.
@@ -157,6 +159,9 @@ Parecem números de lei que o filtro de norma não pegou (falso positivo prováv
   página) e `doc_despesa_fixada` (responde R$ 5.972.514.000, a despesa só do Tesouro, tirada do
   TOTAL da tabela "Evolução da despesa do Tesouro"; o total geral é R$ 7.259.000.000). É limitação
   do 7B, não da ingestão: o número estava no trecho recuperado, só era o total errado.
+- **22 (checagem, 1 repetição):** depois de `/documentos/busca` passar a devolver `anos_dos_dados` (o
+  guardrail de ano agora cobre pergunta só de documentos). 4/4, guardrail acionado 0 vezes: o campo novo
+  não mudou o comportamento do agente nem disparou o guardrail em pergunta sobre a LOA 2023.
 
 ### Limites destes números
 
