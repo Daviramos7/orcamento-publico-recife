@@ -130,6 +130,34 @@ Todas com 1 repetição. ¹ Falso positivo: o "número" sem suporte é `19.006`,
 - **`desp_educacao_dezembro`** (qwen, v1 e v4): `despesas_orgaos` com `limite: 1`, a mesma fraqueza
   da rodada 13 (`despesas_orgaos` não filtra por órgão).
 
+### Rodadas 18-21: só os 4 `doc_`, 3 repetições
+
+Ingestão nova (sem cabeçalho/rodapé repetido de página) e prompt v1. Comando:
+`docker compose run --rm evals python evals/rodar.py --so <ids doc_> --repeticoes 3`.
+
+**Mudança de critério entre 19 e 20:** um esperado com forma de citação (`"LOA 2023, p. 20"`)
+passou a ser checado por documento e por página exata, cada um separado. Antes era substring da
+resposta inteira, o que aceitava "p. 200" para "p. 20" e reprovava respostas que citavam o
+documento e a página com outra redação. O verificador também passou a ignorar número de norma
+(Lei 19.006/2022, Lei nº 4.320/64...). Por isso 18-19 e 20-21 não são comparáveis direto.
+
+| # | Modelo | Critério de citação | Acerto (média x3) | Sem suporte | Arquivo |
+|---|---|---|---:|---:|---|
+| 18 | gemini-3.5-flash-lite | antigo (substring) | 83,3% | — | `20261213-0407_*` |
+| 19 | qwen2.5-7b-8k | antigo (substring) | 50% | — | `20261213-0415_*` |
+| 20 | gemini-3.5-flash-lite | **novo** (documento + página exata) | **100%** (100 / 100 / 100) | 0,3² | `20261214-2111_*` |
+| 21 | qwen2.5-7b-8k | **novo** (documento + página exata) | 50% (50 / 50 / 50) | 0 | `20261214-2113_*` |
+
+² Na 3ª repetição, `doc_creditos_suplementares` teve `4.320` e `18.955` marcados sem suporte.
+Parecem números de lei que o filtro de norma não pegou (falso positivo provável, a conferir).
+
+- **Gemini:** `doc_creditos_suplementares` passou de 1/3 (18) para 3/3 (20). A reavaliação offline
+  das respostas da 18 com o critério novo já dava 3/3: a diferença é critério, não modelo.
+- **qwen, os mesmos 2 casos falham nas 3 repetições:** `doc_creditos_suplementares` (responde sem a
+  página) e `doc_despesa_fixada` (responde R$ 5.972.514.000, a despesa só do Tesouro, tirada do
+  TOTAL da tabela "Evolução da despesa do Tesouro"; o total geral é R$ 7.259.000.000). É limitação
+  do 7B, não da ingestão: o número estava no trecho recuperado, só era o total errado.
+
 ### Limites destes números
 
 - As rodadas 6 a 17 têm **uma repetição só**. O Gemini varia entre rodadas (o caso da Educação

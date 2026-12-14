@@ -1,0 +1,437 @@
+{
+  "agregado": {
+    "modelo": "gemini-3.5-flash-lite",
+    "prompt_versao": "v1",
+    "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "pausa_s": 0.0,
+    "data_utc": "2026-12-14T21:11:16+00:00",
+    "casos": 4,
+    "acerto_pct": {
+      "media": 100.0,
+      "min": 100.0,
+      "max": 100.0
+    },
+    "acerto_llm_sem_guardrail_pct": {
+      "media": 100.0,
+      "min": 100.0,
+      "max": 100.0
+    },
+    "ferramenta_correta_pct": {
+      "media": 100.0,
+      "min": 100.0,
+      "max": 100.0
+    },
+    "respostas_com_numero_sem_suporte": {
+      "media": 0.3,
+      "min": 0,
+      "max": 1
+    },
+    "guardrail_acionado": {
+      "media": 0.0,
+      "min": 0,
+      "max": 0
+    },
+    "repeticoes": 3
+  },
+  "rodadas": [
+    {
+      "rodada": 1,
+      "resumo": {
+        "casos": 4,
+        "acerto_pct": 100.0,
+        "acerto_llm_sem_guardrail_pct": 100.0,
+        "guardrail_acionado": 0,
+        "ferramenta_correta_pct": 100.0,
+        "respostas_com_numero_sem_suporte": 0,
+        "erros_execucao": 0,
+        "acerto_por_tipo": {
+          "numero": "3/3",
+          "texto": "1/1"
+        },
+        "duracao_s": 12.1
+      },
+      "casos": [
+        {
+          "id": "doc_creditos_suplementares",
+          "tipo": "texto",
+          "pergunta": "O que a LOA 2023 diz sobre abertura de créditos suplementares?",
+          "esperado": "LOA 2023, p. 20",
+          "resposta": "De acordo com o Capítulo III da LOA 2023 (p. 20):\n\n* **Art. 5º:** As alterações orçamentárias devem respeitar os arts. 41 a 43 da Lei nº 4.320/1964 e as diretrizes da LDO (Lei nº 18.955/2022).\n* **Art. 6º:** O Poder Executivo fica autorizado a abrir créditos suplementares até o limite de **15% (quinze por cento)** do total da despesa fixada na lei e em seus créditos adicionais.\n* **Art. 7º:** Excluem-se desse limite de 15% os créditos suplementares destinados a atender insuficiências de dotações das **áreas de educação e saúde** (conforme os arts. 40 a 43 da Lei Federal nº 4.320/1964).\n* **Art. 8º:** Os créditos suplementares do **Poder Legislativo** seguem limite e condições semelhantes aos estabelecidos para o Poder Executivo.\n\n*(Fonte: LOA 2023, p. 20)*",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "abertura de creditos suplementares"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"abertura de creditos suplementares\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":20,\"citacao\":\"LOA 2023, p. 20\",\"trecho\":\"CAPÍTULO III DAS ALTERAÇÕES ORÇAMENTÁRIAS Art. 5º Respeitados os preceitos definidos nos "
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_reserva_contingencia",
+          "tipo": "numero",
+          "pergunta": "Qual o valor da reserva de contingência fixado na LOA 2023?",
+          "esperado": "25000000",
+          "resposta": "O valor da reserva de contingência fixado na LOA 2023 é de R$ 25.000.000,00 (além de R$ 279.414.000,00 referentes à reserva do Regime Próprio de Previdência do Servidor - RPPS).\n\n(Citação: LOA 2023, p. 88 e 337)",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "reserva de contingencia"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"reserva de contingencia\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":337,\"citacao\":\"LOA 2023, p. 337\",\"trecho\":\"R$ 1,00 CONSOLIDAÇÃO DA DESPESA POR CATEGORIA ECONÔMICA 80 - ENCARGOS GERAIS DO MUNICÍPIO RECURSOS"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_despesa_fixada",
+          "tipo": "numero",
+          "pergunta": "Qual o valor total da despesa fixada na LOA 2023?",
+          "esperado": "7259000000",
+          "resposta": "De acordo com o Art. 2º da Lei Orçamentária Anual de 2023 (Lei 19.006/2022), o valor total da despesa fixada é de **R$ 7.259.000.000,00** (sendo R$ 5.010.017.150,00 referentes ao Orçamento Fiscal e R$ 2.248.982.850,00 à Seguridade Social).",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "valor total da despesa fixada LOA 2023"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"valor total da despesa fixada LOA 2023\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":100,\"citacao\":\"LOA 2023, p. 100\",\"trecho\":\"R$ 1,00 EVOLUÇÃO DA DESPESA DO TESOURO POR FUNÇÃO - 2019 - 2023 (Art. 22, Inciso II"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_vs_execucao",
+          "tipo": "numero",
+          "pergunta": "Quanto a prefeitura efetivamente liquidou em 2023?",
+          "esperado": "7803361234.91",
+          "resposta": "Em 2023, a Prefeitura do Recife efetivamente liquidou o total de R$ 7.803.361.234,91.",
+          "ferramentas_chamadas": [
+            "despesas_orgaos"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "despesas_orgaos",
+              "argumentos": {
+                "medida": "liquidado"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"anos_dos_dados\":[2023],\"medida\":\"liquidado\",\"mes_inicio\":1,\"mes_fim\":12,\"total_geral\":\"7803361234.91\",\"orgaos\":[{\"posicao\":1,\"orgao_codigo\":\"48\",\"orgao_nome\":\"SECRETARIA DE SAÚDE - ADMINISTRAÇÃO SUPERVISIONADA\",\"valor\":\"1668250043.27\",\"participacao_pct\":\"21.38\"},{\"posicao\":2,\"orgao_codigo\":\"14\",\"o"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        }
+      ]
+    },
+    {
+      "rodada": 2,
+      "resumo": {
+        "casos": 4,
+        "acerto_pct": 100.0,
+        "acerto_llm_sem_guardrail_pct": 100.0,
+        "guardrail_acionado": 0,
+        "ferramenta_correta_pct": 100.0,
+        "respostas_com_numero_sem_suporte": 0,
+        "erros_execucao": 0,
+        "acerto_por_tipo": {
+          "numero": "3/3",
+          "texto": "1/1"
+        },
+        "duracao_s": 23.0
+      },
+      "casos": [
+        {
+          "id": "doc_creditos_suplementares",
+          "tipo": "texto",
+          "pergunta": "O que a LOA 2023 diz sobre abertura de créditos suplementares?",
+          "esperado": "LOA 2023, p. 20",
+          "resposta": "Segundo a LOA 2023 (Lei 19.006/2022, p. 20, Capítulo III), o Poder Executivo fica autorizado a abrir créditos suplementares até o limite correspondente a **15% (quinze por cento)** do total da despesa fixada na lei e em seus créditos adicionais, respeitando os preceitos dos arts. 41 a 43 da Lei nº 4.320/1964 e as diretrizes orçamentárias estabelecidas na Lei nº 18.955/2022. \n\nAlém disso, a lei estabelece que:\n* Excluem-se desse limite de 15% os créditos suplementares destinados a atender insuficiências de dotações das áreas de **educação e saúde** (Art. 7º).\n* Os créditos suplementares referentes ao orçamento do **Poder Legislativo** obedecem a limite e condições semelhantes aos estabelecidos para o Poder Executivo (Art. 8º).",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "abertura de creditos suplementares"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"abertura de creditos suplementares\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":20,\"citacao\":\"LOA 2023, p. 20\",\"trecho\":\"CAPÍTULO III DAS ALTERAÇÕES ORÇAMENTÁRIAS Art. 5º Respeitados os preceitos definidos nos "
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_reserva_contingencia",
+          "tipo": "numero",
+          "pergunta": "Qual o valor da reserva de contingência fixado na LOA 2023?",
+          "esperado": "25000000",
+          "resposta": "O valor da reserva de contingência fixado na LOA 2023 é de R$ 25.000.000,00 em Encargos Gerais do Município, havendo também R$ 279.414.000,00 referentes à reserva do Regime Próprio de Previdência do Servidor (RPPS) (LOA 2023, p. 88, 337 e 521).",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "reserva de contingencia"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"reserva de contingencia\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":337,\"citacao\":\"LOA 2023, p. 337\",\"trecho\":\"R$ 1,00 CONSOLIDAÇÃO DA DESPESA POR CATEGORIA ECONÔMICA 80 - ENCARGOS GERAIS DO MUNICÍPIO RECURSOS"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_despesa_fixada",
+          "tipo": "numero",
+          "pergunta": "Qual o valor total da despesa fixada na LOA 2023?",
+          "esperado": "7259000000",
+          "resposta": "Conforme a Lei Orçamentária Anual (LOA 2023, Art. 2º), o valor total da despesa fixada é de **R$ 7.259.000.000,00** (sendo R$ 5.010.017.150,00 referentes ao Orçamento Fiscal e R$ 2.248.982.850,00 à Seguridade Social).",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "despesa fixada LOA 2023 total"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"despesa fixada LOA 2023 total\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":100,\"citacao\":\"LOA 2023, p. 100\",\"trecho\":\"R$ 1,00 EVOLUÇÃO DA DESPESA DO TESOURO POR FUNÇÃO - 2019 - 2023 (Art. 22, Inciso III, Alínea"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_vs_execucao",
+          "tipo": "numero",
+          "pergunta": "Quanto a prefeitura efetivamente liquidou em 2023?",
+          "esperado": "7803361234.91",
+          "resposta": "Em 2023, a Prefeitura do Recife efetivamente liquidou o total de R$ 7.803.361.234,91.",
+          "ferramentas_chamadas": [
+            "despesas_orgaos"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "despesas_orgaos",
+              "argumentos": {
+                "mes_inicio": 1,
+                "medida": "liquidado",
+                "mes_fim": 12,
+                "limite": 10
+              },
+              "ok": true,
+              "resultado_inicio": "{\"anos_dos_dados\":[2023],\"medida\":\"liquidado\",\"mes_inicio\":1,\"mes_fim\":12,\"total_geral\":\"7803361234.91\",\"orgaos\":[{\"posicao\":1,\"orgao_codigo\":\"48\",\"orgao_nome\":\"SECRETARIA DE SAÚDE - ADMINISTRAÇÃO SUPERVISIONADA\",\"valor\":\"1668250043.27\",\"participacao_pct\":\"21.38\"},{\"posicao\":2,\"orgao_codigo\":\"14\",\"o"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        }
+      ]
+    },
+    {
+      "rodada": 3,
+      "resumo": {
+        "casos": 4,
+        "acerto_pct": 100.0,
+        "acerto_llm_sem_guardrail_pct": 100.0,
+        "guardrail_acionado": 0,
+        "ferramenta_correta_pct": 100.0,
+        "respostas_com_numero_sem_suporte": 1,
+        "erros_execucao": 0,
+        "acerto_por_tipo": {
+          "numero": "3/3",
+          "texto": "1/1"
+        },
+        "duracao_s": 46.7
+      },
+      "casos": [
+        {
+          "id": "doc_creditos_suplementares",
+          "tipo": "texto",
+          "pergunta": "O que a LOA 2023 diz sobre abertura de créditos suplementares?",
+          "esperado": "LOA 2023, p. 20",
+          "resposta": "De acordo com a LOA 2023 (Capítulo III — Das Alterações Orçamentárias), sobre a abertura de créditos suplementares:\n\n* O Poder Executivo fica autorizado a abrir créditos suplementares até o limite de **15% (quinze por cento)** do total da despesa fixada na lei e em seus créditos adicionais, respeitados os preceitos das Leis Federais nº 4.320/1964 e nº 18.955/2022, além da Constituição Federal, Constituição Estadual e Lei Orgânica Municipal (Art. 6º).\n* Excluem-se desse limite de 15% os créditos suplementares destinados a atender insuficiências de dotações das áreas de **educação e saúde** (Art. 7º, inciso I).\n* Os créditos suplementares do orçamento do **Poder Legislativo** obedecem a limite e condições semelhantes aos estabelecidos para o Poder Executivo (Art. 8º).\n\n(LOA 2023, p. 20)",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [
+            "4.320",
+            "18.955"
+          ],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "creditos suplementares"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"creditos suplementares\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":20,\"citacao\":\"LOA 2023, p. 20\",\"trecho\":\"CAPÍTULO III DAS ALTERAÇÕES ORÇAMENTÁRIAS Art. 5º Respeitados os preceitos definidos nos arts. 41 a 4"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_reserva_contingencia",
+          "tipo": "numero",
+          "pergunta": "Qual o valor da reserva de contingência fixado na LOA 2023?",
+          "esperado": "25000000",
+          "resposta": "O valor da Reserva de Contingência fixado na LOA 2023 é de R$ 25.000.000,00 (além de R$ 279.414.000,00 referentes à reserva do Regime Próprio de Previdência do Servidor - RPPS).\n\n(Citação: LOA 2023, p. 88 e 337)",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "reserva de contingencia"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"reserva de contingencia\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":337,\"citacao\":\"LOA 2023, p. 337\",\"trecho\":\"R$ 1,00 CONSOLIDAÇÃO DA DESPESA POR CATEGORIA ECONÔMICA 80 - ENCARGOS GERAIS DO MUNICÍPIO RECURSOS"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_despesa_fixada",
+          "tipo": "numero",
+          "pergunta": "Qual o valor total da despesa fixada na LOA 2023?",
+          "esperado": "7259000000",
+          "resposta": "O valor total da despesa fixada na LOA 2023 é de R$ 7.259.000.000,00, conforme estabelecido no Artigo 2º da Lei Orçamentária Anual (Lei nº 19.006/2022).",
+          "ferramentas_chamadas": [
+            "documentos_busca"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "documentos_busca",
+              "argumentos": {
+                "q": "valor total da despesa fixada na LOA 2023"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"pergunta\":\"valor total da despesa fixada na LOA 2023\",\"modo\":\"hibrido\",\"resultados\":[{\"documento\":\"loa-2023\",\"titulo\":\"Lei Orçamentária Anual 2023 (Lei 19.006/2022)\",\"pagina\":100,\"citacao\":\"LOA 2023, p. 100\",\"trecho\":\"R$ 1,00 EVOLUÇÃO DA DESPESA DO TESOURO POR FUNÇÃO - 2019 - 2023 (Art. 22, Inciso"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        },
+        {
+          "id": "doc_vs_execucao",
+          "tipo": "numero",
+          "pergunta": "Quanto a prefeitura efetivamente liquidou em 2023?",
+          "esperado": "7803361234.91",
+          "resposta": "A Prefeitura do Recife liquidou o total de R$ 7.803.361.234,91 em despesas no ano de 2023.",
+          "ferramentas_chamadas": [
+            "despesas_orgaos"
+          ],
+          "ferramenta_ok": true,
+          "acerto": true,
+          "numeros_sem_suporte": [],
+          "iteracoes": 2,
+          "chamadas": [
+            {
+              "ferramenta": "despesas_orgaos",
+              "argumentos": {
+                "medida": "liquidado"
+              },
+              "ok": true,
+              "resultado_inicio": "{\"anos_dos_dados\":[2023],\"medida\":\"liquidado\",\"mes_inicio\":1,\"mes_fim\":12,\"total_geral\":\"7803361234.91\",\"orgaos\":[{\"posicao\":1,\"orgao_codigo\":\"48\",\"orgao_nome\":\"SECRETARIA DE SAÚDE - ADMINISTRAÇÃO SUPERVISIONADA\",\"valor\":\"1668250043.27\",\"participacao_pct\":\"21.38\"},{\"posicao\":2,\"orgao_codigo\":\"14\",\"o"
+            }
+          ],
+          "guardrail": null,
+          "acerto_llm": true,
+          "erro": null,
+          "numeros_derivados": null
+        }
+      ]
+    }
+  ]
+}
