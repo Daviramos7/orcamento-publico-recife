@@ -39,11 +39,16 @@ def _para_decimal(bruto: str) -> tuple[Decimal, int]:
     return Decimal(bruto.replace(".", "")), 0  # "1.234.567" = separador de milhar
 
 
-# Número de norma ("Lei 19.006/2022", "Lei nº 4.320/64", "LC 101/2000") é identificador, não
-# dado: sai antes da extração, senão "19.006" vira número sem suporte (falso positivo).
+# Número de norma ("Lei 19.006/2022", "Leis Federais nº 4.320/1964 e nº 18.955/2022",
+# "LC 101/2000") é identificador, não dado: sai antes da extração, senão vira número sem
+# suporte (falso positivo). Itens em lista (", " ou " e ") só entram se tiverem cara de
+# norma ("nº X" ou "X/ano"), para não engolir valores ("e R$ 7 bi", "e 15%").
 _REF_NORMATIVA = re.compile(
-    r"\b(?:lei(?:\s+complementar)?|lc|decreto|portaria|resolu[çc][ãa]o|emenda)\s*"
-    r"(?:municipal\s*|estadual\s*|federal\s*)?(?:n[º°o.]*\s*)?\d{1,3}(?:\.\d{3})*(?:/\d{2,4})?",
+    r"\b(?:leis?(?:\s+complementar(?:es)?)?|lcs?|decretos?|portarias?|resolu[çc](?:[ãa]o|[õo]es)|emendas?)\s*"
+    r"(?:(?:municipa(?:l|is)|estadua(?:l|is)|federa(?:l|is))\s*)?"
+    r"(?:(?:n\.?[º°]s?\.?|n[º°o.]*)\s*)?\d+(?:\.\d{3})*(?:/(?:\d{4}|\d{2})(?![/\d]))?"
+    r"(?:(?:,\s*(?:e\s+)?|\s+e\s+)(?:(?:n\.?[º°]s?\.?|no?\.)\s*\d+(?:\.\d{3})*(?:/(?:\d{4}|\d{2})(?![/\d]))?"
+    r"|\d+(?:\.\d{3})*/(?:\d{4}|\d{2})(?![/\d])))*",
     re.IGNORECASE,
 )
 

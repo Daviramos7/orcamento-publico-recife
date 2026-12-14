@@ -324,3 +324,43 @@ def test_numero_de_lei_nao_e_dado_sem_suporte():
     assert all(n.valor != 19006 for n in extrair_numeros(resp))
     # o dado em si continua sendo checado
     assert numeros_sem_suporte("Lei 19.006/2022 fixa R$ 7.259.000.000", []) == ["7.259.000.000"]
+
+
+def test_leis_federais_plural_em_lista_com_no_nao_sobram():
+    resp = (
+        "Respeitados os preceitos das Leis Federais nº 4.320/1964 e nº 18.955/2022, "
+        "além da Constituição Federal."
+    )
+    assert numeros_sem_suporte(resp, []) == []
+    assert extrair_numeros(resp) == []
+
+
+def test_leis_plural_em_lista_com_virgula_e_e_nao_sobram():
+    resp = "Leis nº 4.320/64, 18.955/2022 e 19.006/2022"
+    assert numeros_sem_suporte(resp, []) == []
+    assert extrair_numeros(resp) == []
+
+
+def test_decretos_plural_em_lista_nao_sobram():
+    resp = "Decretos nº 1.234/2023 e 5.678/2023"
+    assert numeros_sem_suporte(resp, []) == []
+    assert extrair_numeros(resp) == []
+
+
+def test_outras_normas_plural_em_lista_nao_sobram():
+    resp = (
+        "Conforme Leis Complementares nº 101/2000 e 131/2009, Portarias nº 12/2023 e nº 34/2023, "
+        "Resoluções nº 5/2022 e 6/2022 e Emendas nº 10/2022 e nº 20/2022."
+    )
+    assert numeros_sem_suporte(resp, []) == []
+    assert extrair_numeros(resp) == []
+
+
+def test_lista_de_norma_nao_engole_valor_monetario():
+    resp = "A Lei 19.006/2022 e R$ 7.259.000.000"
+    assert numeros_sem_suporte(resp, []) == ["7.259.000.000"]
+
+
+def test_lista_de_norma_nao_engole_percentual():
+    resp = "Lei nº 4.320/64 e 15%"
+    assert [n.valor for n in extrair_numeros(resp)] == [Decimal("15")]
