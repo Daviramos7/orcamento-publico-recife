@@ -15,7 +15,7 @@ create table if not exists app.interacoes (
     comentario   text
 );
 
--- 2) Usuário do app público: só LÊ os marts e só GRAVA feedback.
+-- 2) Usuário do app público: só LÊ os marts e o RAG, e só GRAVA feedback.
 --    Criado sem login; a senha é definida pelo dono no painel do Supabase:
 --      alter role app_web with login password '...';
 do $$ begin
@@ -37,3 +37,11 @@ create schema if not exists marts;
 grant usage on schema marts to app_web;
 alter default privileges for role postgres in schema marts grant select on tables to app_web;
 grant select on all tables in schema marts to app_web;
+
+-- 4) RAG (documentos públicos). A ingestão derruba e recria rag.data_chunks a cada execução,
+--    então um GRANT simples se perderia; o DEFAULT PRIVILEGES garante SELECT para o app_web.
+create extension if not exists vector;
+create schema if not exists rag;
+grant usage on schema rag to app_web;
+alter default privileges for role postgres in schema rag grant select on tables to app_web;
+grant select on all tables in schema rag to app_web;

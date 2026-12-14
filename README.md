@@ -148,8 +148,11 @@ Visitante ─► Streamlit Community Cloud ── app + API FastAPI + agente (no
 
 - **O app é só mais um cliente da API.** O painel e o agente chamam os mesmos endpoints
   (via `TestClient`, sem servidor separado), então os números da tela são os que os evals avaliam.
-- **Segurança:** o app usa o usuário `app_web`, que só lê os marts e só grava feedback.
+- **Segurança:** o app usa o usuário `app_web`, que só lê os marts e o schema `rag`, e só grava feedback.
   Ver [`deploy/supabase_setup.sql`](deploy/supabase_setup.sql).
+- **RAG no Supabase:** rode novamente [`deploy/supabase_setup.sql`](deploy/supabase_setup.sql) e depois
+  a ingestão com
+  `docker compose --env-file .env.supabase --profile rag run --rm --no-deps rag python -m orcamento.rag.ingestao`.
 - **Proteção da cota do LLM:** limite **global** de 200 perguntas por dia (soma todos os
   visitantes e sobrevive a recarregar a página; contado em `app.interacoes`, e se o banco não
   responder o chat bloqueia em vez de gastar cota às cegas), 15 por sessão, 5 s entre perguntas,
