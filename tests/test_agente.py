@@ -315,3 +315,12 @@ def test_ao_chamar_recebe_cada_consulta_na_ordem():
     vistos = []
     Agente(llm, "m", [], lambda n, a: (True, "{}")).perguntar("x", ao_chamar=lambda c: vistos.append(c.ferramenta))
     assert vistos == ["orgaos", "despesas_orgaos"]
+
+
+def test_numero_de_lei_nao_e_dado_sem_suporte():
+    from orcamento.agente.verificacao import extrair_numeros, numeros_sem_suporte
+    resp = "A LOA 2023 (Lei 19.006/2022, p. 20) permite créditos até 15%; ver Lei nº 4.320/64."
+    assert numeros_sem_suporte(resp, []) == []
+    assert all(n.valor != 19006 for n in extrair_numeros(resp))
+    # o dado em si continua sendo checado
+    assert numeros_sem_suporte("Lei 19.006/2022 fixa R$ 7.259.000.000", []) == ["7.259.000.000"]

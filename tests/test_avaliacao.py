@@ -6,7 +6,7 @@ import yaml
 from orcamento.agente.agente import Chamada, RespostaAgente
 from orcamento.agente.ferramentas import gerar_ferramentas
 from orcamento.api.app import app
-from orcamento.avaliacao import TIPOS, avaliar, resumir
+from orcamento.avaliacao import TIPOS, _acertou, avaliar, resumir
 
 CASOS = yaml.safe_load((Path(__file__).parents[1] / "evals" / "casos.yaml").read_text("utf-8"))
 
@@ -77,3 +77,20 @@ def test_avaliacao_separa_acerto_com_e_sem_guardrail():
     s = resumir([r])
     assert s["acerto_pct"] == 100.0 and s["acerto_llm_sem_guardrail_pct"] == 0.0
     assert s["guardrail_acionado"] == 1
+
+
+def test_texto_aceita_citacao_com_contexto_no_meio():
+    esp = "LOA 2023, p. 20"
+    # rodada 18 (Gemini): resposta certa reprovada pelo match literal
+    assert _acertou("texto", "Conforme a LOA 2023 (Lei 19.006/2022, p. 20), até 15%.", esp, [])
+    assert _acertou("texto", "LOA 2023, pág. 20", esp, [])
+    assert _acertou("texto", "Segundo a loa 2023 (página 20)...", esp, [])
+
+
+def test_texto_citacao_exige_documento_e_mesma_pagina():
+    esp = "LOA 2023, p. 20"
+    # rodada 19 (qwen): conteúdo certo sem página continua errado
+    assert not _acertou("texto", "A LOA 2023 permite créditos suplementares até 15%.", esp, [])
+    assert not _acertou("texto", "LOA 2023, p. 200", esp, [])
+    assert not _acertou("texto", "LOA 2023, p. 2", esp, [])
+    assert not _acertou("texto", "LOA 2022, p. 20", esp, [])

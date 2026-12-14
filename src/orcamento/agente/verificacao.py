@@ -39,8 +39,18 @@ def _para_decimal(bruto: str) -> tuple[Decimal, int]:
     return Decimal(bruto.replace(".", "")), 0  # "1.234.567" = separador de milhar
 
 
+# Número de norma ("Lei 19.006/2022", "Lei nº 4.320/64", "LC 101/2000") é identificador, não
+# dado: sai antes da extração, senão "19.006" vira número sem suporte (falso positivo).
+_REF_NORMATIVA = re.compile(
+    r"\b(?:lei(?:\s+complementar)?|lc|decreto|portaria|resolu[çc][ãa]o|emenda)\s*"
+    r"(?:municipal\s*|estadual\s*|federal\s*)?(?:n[º°o.]*\s*)?\d{1,3}(?:\.\d{3})*(?:/\d{2,4})?",
+    re.IGNORECASE,
+)
+
+
 def extrair_numeros(texto: str) -> list[NumeroCitado]:
     numeros = []
+    texto = _REF_NORMATIVA.sub(" ", texto)
     for m in _NUM.finditer(texto):
         try:
             valor, casas = _para_decimal(m.group(2))

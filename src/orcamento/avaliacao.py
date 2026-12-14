@@ -1,4 +1,5 @@
 """Pontuação dos evals (pura, sem LLM nem banco: testável isoladamente)."""
+import re
 import unicodedata
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -38,11 +39,28 @@ class ResultadoCaso:
         return asdict(self)
 
 
+# Gabarito de citação de documento: "LOA 2023, p. 20". O agente às vezes cita com mais
+# contexto no meio ("LOA 2023 (Lei 19.006/2022, p. 20)"), o que é certo. Por isso documento e
+# página são checados separadamente, e a página tem de ser a mesma (p./pág./página N).
+_CITACAO = re.compile(r"^(?P<doc>.+?),\s*p\.\s*(?P<pag>\d+)$")
+
+
+def _cita(texto: str, esperado: str) -> bool:
+    m = _CITACAO.match(esperado.strip())
+    if not m:
+        return False
+    texto_n = normalizar(texto)
+    pagina = re.compile(rf"\b(?:p\.?|pag\.?|pagina)\s*{m['pag']}(?!\d)")
+    return normalizar(m["doc"]) in texto_n and bool(pagina.search(texto_n))
+
+
 def _acertou(tipo: str, texto: str, esperado, sem_suporte: list[str]) -> bool:
     if tipo == "numero":
         alvo = Decimal(str(esperado))
         return any(n.casa_com(alvo) for n in extrair_numeros(texto))
     if tipo == "texto":
+        if _CITACAO.match(str(esperado).strip()):  # substring aceitaria "p. 200" para "p. 20"
+            return _cita(texto, str(esperado))
         return normalizar(str(esperado)) in normalizar(texto)
     if tipo == "recusa":
         return normalizar(FRASE_SEM_DADO) in normalizar(texto) and not sem_suporte
