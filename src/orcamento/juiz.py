@@ -8,7 +8,7 @@ from pathlib import Path
 VERSAO_PROMPT = "juiz_v1"
 
 BASE_URL_PADRAO = "https://api.groq.com/openai/v1"
-MODELO_PADRAO = "llama-3.3-70b-versatile"
+MODELO_PADRAO = "openai/gpt-oss-120b"
 TIMEOUT_PADRAO_S = 120.0
 MAX_RETRIES_PADRAO = 8
 

@@ -266,6 +266,7 @@ def test_julgar_usa_modelo_parametro_sobre_env_e_default_sem_env(monkeypatch):
     c2 = ClienteJuizFalso(retorno)
     julgar("p", ["t"], "r", "ref", [], cliente=c2)
     assert c2.chamadas[0]["model"] == MODELO_PADRAO
+    assert MODELO_PADRAO == "openai/gpt-oss-120b"
 
 
 def test_julgar_levanta_juiz_erro_quando_llm_devolve_resposta_invalida():

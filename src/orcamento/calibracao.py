@@ -45,9 +45,11 @@ def extrair_trechos(chamadas: Sequence[Any]) -> list[str]:
     Aceita instâncias de ``Chamada`` ou dicionários com ``ferramenta``, ``resultado`` e
     (opcionalmente) ``ok``. Cada item de ``resultados`` no JSON de ``/documentos/busca``
     vira ``"<titulo>, p. <pagina>: <trecho>"``. Se o JSON não puder ser decodificado,
-    devolve o texto bruto como um único trecho.
+    devolve o texto bruto como um único trecho. Remove duplicatas preservando a primeira
+    ocorrência e a ordem.
     """
     trechos: list[str] = []
+    vistos: set[tuple[Any, ...]] = set()
     for chamada in chamadas:
         if isinstance(chamada, dict):
             ferramenta = chamada.get("ferramenta")
@@ -63,7 +65,9 @@ def extrair_trechos(chamadas: Sequence[Any]) -> list[str]:
 
         if not isinstance(resultado, str):
             bruto = str(resultado).strip()
-            if bruto:
+            chave_bruto = ("bruto", bruto)
+            if bruto and chave_bruto not in vistos:
+                vistos.add(chave_bruto)
                 trechos.append(bruto)
             continue
 
@@ -71,7 +75,9 @@ def extrair_trechos(chamadas: Sequence[Any]) -> list[str]:
             dados = json.loads(resultado)
         except json.JSONDecodeError:
             bruto = resultado.strip()
-            if bruto:
+            chave_bruto = ("bruto", bruto)
+            if bruto and chave_bruto not in vistos:
+                vistos.add(chave_bruto)
                 trechos.append(bruto)
             continue
 
@@ -88,9 +94,14 @@ def extrair_trechos(chamadas: Sequence[Any]) -> list[str]:
         for item in itens:
             if not isinstance(item, dict):
                 continue
+            documento = item.get("documento") or item.get("titulo") or ""
             titulo = item.get("titulo") or item.get("documento") or ""
             pagina = item.get("pagina")
             trecho = item.get("trecho") or ""
+            chave = ("item", documento, pagina, trecho)
+            if chave in vistos:
+                continue
+            vistos.add(chave)
             if pagina is not None:
                 trechos.append(f"{titulo}, p. {pagina}: {trecho}")
             else:

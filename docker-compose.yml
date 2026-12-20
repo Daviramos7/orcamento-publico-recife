@@ -107,7 +107,7 @@ services:
     environment:
       <<: [*pg, *llm]
       JUIZ_BASE_URL: ${JUIZ_BASE_URL:-https://api.groq.com/openai/v1}
-      JUIZ_MODEL: ${JUIZ_MODEL:-llama-3.3-70b-versatile}
+      JUIZ_MODEL: ${JUIZ_MODEL:-openai/gpt-oss-120b}
       JUIZ_API_KEY: ${JUIZ_API_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"

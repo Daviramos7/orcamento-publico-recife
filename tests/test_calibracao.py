@@ -116,10 +116,120 @@ def test_extrair_trechos_ignora_chamada_com_erro():
     assert extrair_trechos(chamadas) == []
 
 
+def test_extrair_trechos_deduplica_sobrepostos_preservando_ordem():
+    busca_1 = json.dumps(
+        {
+            "resultados": [
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 20,
+                    "trecho": "Art. 6º Autoriza créditos suplementares até 15%.",
+                    "score": 0.92,
+                },
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 21,
+                    "trecho": "Art. 10 Remanejamento no SOFIN.",
+                    "score": 0.81,
+                },
+                {
+                    "titulo": "LDO 2023",
+                    "pagina": 5,
+                    "trecho": "Metas fiscais do exercício.",
+                },
+            ]
+        },
+        ensure_ascii=False,
+    )
+    busca_2 = json.dumps(
+        {
+            "resultados": [
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 21,
+                    "trecho": "Art. 10 Remanejamento no SOFIN.",
+                    "score": 0.99,
+                },
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 25,
+                    "trecho": "Art. 12 Reserva de contingência.",
+                    "score": 0.85,
+                },
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023 (título alternativo)",
+                    "pagina": 20,
+                    "trecho": "Art. 6º Autoriza créditos suplementares até 15%.",
+                    "score": 0.70,
+                },
+                {
+                    "titulo": "LDO 2023",
+                    "pagina": 5,
+                    "trecho": "Metas fiscais do exercício.",
+                },
+            ]
+        },
+        ensure_ascii=False,
+    )
+    chamadas = [
+        Chamada("documentos_busca", {"q": "creditos"}, True, busca_1),
+        Chamada("documentos_busca", {"q": "remanejamento"}, True, busca_2),
+    ]
+
+    assert extrair_trechos(chamadas) == [
+        "LOA 2023, p. 20: Art. 6º Autoriza créditos suplementares até 15%.",
+        "LOA 2023, p. 21: Art. 10 Remanejamento no SOFIN.",
+        "LDO 2023, p. 5: Metas fiscais do exercício.",
+        "LOA 2023, p. 25: Art. 12 Reserva de contingência.",
+    ]
+
+
+def test_extrair_trechos_mesma_pagina_trecho_diferente_mantem_ambos():
+    payload = json.dumps(
+        {
+            "resultados": [
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 20,
+                    "trecho": "Art. 6º Autoriza créditos suplementares até 15%.",
+                },
+                {
+                    "documento": "loa-2023",
+                    "titulo": "LOA 2023",
+                    "pagina": 20,
+                    "trecho": "Art. 7º Não entram no limite do art. 6º as despesas com pessoal.",
+                },
+            ]
+        },
+        ensure_ascii=False,
+    )
+    chamadas = [Chamada("documentos_busca", {"q": "art 6"}, True, payload)]
+
+    assert extrair_trechos(chamadas) == [
+        "LOA 2023, p. 20: Art. 6º Autoriza créditos suplementares até 15%.",
+        "LOA 2023, p. 20: Art. 7º Não entram no limite do art. 6º as despesas com pessoal.",
+    ]
+
+
+def test_extrair_trechos_fallback_texto_bruto_sem_duplicata():
+    chamadas = [
+        Chamada("documentos_busca", {"q": "a"}, True, "  Trecho bruto A  "),
+        Chamada("documentos_busca", {"q": "b"}, True, "Trecho bruto B"),
+        Chamada("documentos_busca", {"q": "c"}, True, "Trecho bruto A"),
+    ]
+    assert extrair_trechos(chamadas) == ["Trecho bruto A", "Trecho bruto B"]
+
+
 # --------------------------------------------------------- CSV e ler_rotulos
 def _resultado_exemplo() -> dict:
     return {
-        "meta": {"modelo_agente": "qwen2.5:7b", "modelo_juiz": "llama-3.3-70b-versatile"},
+        "meta": {"modelo_agente": "qwen2.5:7b", "modelo_juiz": "openai/gpt-oss-120b"},
         "casos": [
             {
                 "id": "caso_ok_1",
