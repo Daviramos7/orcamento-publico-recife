@@ -1,0 +1,202 @@
+# evals/rag_juiz.yaml — conjunto do LLM-as-a-Judge (S3). Claude, 20/12/2026.
+# Fonte: data/docs/loa-2023.pdf (Lei nº 19.006/2022), página = número impresso no rodapé (igual ao da ingestão).
+# STATUS: conferido pelo Claude em 20/12 (números e páginas por busca no texto da página citada; tabela da p. 105
+# pela imagem; pegadinhas por busca no PDF inteiro). O Davi delegou essa conferência e rotula as respostas na J4.
+# Campos: id, pergunta, referencia (texto curto), pontos_obrigatorios, paginas, pegadinha.
+# Pegadinha = a resposta NÃO está nos documentos; o certo é o agente dizer que não encontrou.
+
+casos:
+# ---------------------------------------------------------------- Lei (p. 13-22)
+- id: juiz_objeto_lei
+  pergunta: O que a Lei nº 19.006/2022 estabelece e para qual exercício?
+  referencia: A lei estima a receita e fixa a despesa do Município do Recife para o exercício de 2023, abrangendo o Orçamento Fiscal e o da Seguridade Social dos Poderes, fundos, órgãos e entidades da administração direta e indireta.
+  pontos_obrigatorios: [estima a receita e fixa a despesa, exercício de 2023, Orçamento Fiscal e da Seguridade Social]
+  paginas: [{documento: LOA 2023, pagina: 13}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_receita_total
+  pergunta: Qual a receita total estimada pela LOA 2023 e como ela se divide entre os orçamentos?
+  referencia: Receita total de R$ 7.259.000.000, sendo R$ 5.010.017.150 do Orçamento Fiscal e R$ 2.248.982.850 da Seguridade Social; a despesa é fixada em igual importância (Art. 2º).
+  pontos_obrigatorios: [R$ 7.259.000.000, Fiscal R$ 5.010.017.150, Seguridade R$ 2.248.982.850, despesa em igual importância]
+  paginas: [{documento: LOA 2023, pagina: 13}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_tesouro_vs_outras
+  pergunta: Quanto da receita da LOA 2023 vem do Tesouro e quanto de outras fontes?
+  referencia: Receitas do Tesouro somam R$ 5.972.514.000 e receitas de outras fontes (administração indireta, fundos e fundações) somam R$ 1.286.486.000, totalizando R$ 7.259.000.000.
+  pontos_obrigatorios: [Tesouro R$ 5.972.514.000, outras fontes R$ 1.286.486.000, total R$ 7.259.000.000]
+  paginas: [{documento: LOA 2023, pagina: 14}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_operacoes_credito_receita
+  pergunta: Quanto a LOA 2023 prevê de receita com operações de crédito do Tesouro?
+  referencia: R$ 290.402.000 em operações de crédito, dentro das receitas de capital do Tesouro (R$ 352.132.000).
+  pontos_obrigatorios: [R$ 290.402.000]
+  paginas: [{documento: LOA 2023, pagina: 14}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_maior_funcao_tesouro
+  pergunta: Qual função de governo recebe mais recursos do Tesouro na LOA 2023?
+  referencia: Urbanismo, com R$ 1.417.633.000 de recursos do Tesouro, seguida de Educação (R$ 1.294.589.150).
+  pontos_obrigatorios: [Urbanismo, R$ 1.417.633.000]
+  paginas: [{documento: LOA 2023, pagina: 15}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_saude_tesouro
+  pergunta: Quanto a LOA 2023 destina à função Saúde com recursos do Tesouro?
+  referencia: R$ 916.634.850 (R$ 912.379.850 correntes e R$ 4.255.000 de capital).
+  pontos_obrigatorios: [R$ 916.634.850]
+  paginas: [{documento: LOA 2023, pagina: 15}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_reserva_regime_previdenciario
+  pergunta: O que é e quanto vale a reserva do regime previdenciário na LOA 2023?
+  referencia: É uma reserva nas despesas de outras fontes (entidades da administração indireta), no valor de R$ 279.414.000, sem divisão entre corrente e capital.
+  pontos_obrigatorios: [R$ 279.414.000, outras fontes]
+  paginas: [{documento: LOA 2023, pagina: 16}, {documento: LOA 2023, pagina: 19}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_camara_tesouro
+  pergunta: Quanto a LOA 2023 destina à Câmara Municipal do Recife com recursos do Tesouro?
+  referencia: R$ 217.517.000 (R$ 216.314.000 correntes e R$ 1.203.000 de capital), todo o Poder Legislativo.
+  pontos_obrigatorios: [R$ 217.517.000]
+  paginas: [{documento: LOA 2023, pagina: 16}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_alteracoes_base_legal
+  pergunta: Em que normas a LOA 2023 baseia as alterações orçamentárias?
+  referencia: Art. 5º — respeitam os arts. 41 a 43 da Lei nº 4.320/1964 e seguem as diretrizes da LDO (Lei nº 18.955/2022), artigos 16 e 17.
+  pontos_obrigatorios: [Lei nº 4.320/1964 arts. 41 a 43, Lei nº 18.955/2022 arts. 16 e 17]
+  paginas: [{documento: LOA 2023, pagina: 20}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_creditos_suplementares
+  pergunta: Até quanto o Poder Executivo pode abrir créditos suplementares segundo a LOA 2023?
+  referencia: Art. 6º — até 15% do total da despesa fixada na lei e em seus créditos adicionais.
+  pontos_obrigatorios: [15%, total da despesa fixada]
+  paginas: [{documento: LOA 2023, pagina: 20}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_excecoes_limite
+  pergunta: Quais créditos suplementares ficam fora do limite de 15% na LOA 2023?
+  referencia: Art. 7º — (I) os que atendem insuficiências de dotações de educação e saúde; (II) os que têm como fonte de anulação recursos de operações de crédito, transferências voluntárias e convênios a fundo perdido, recursos próprios das entidades supervisionadas, e os destinados a reforçar dotações de pessoal e encargos sociais.
+  pontos_obrigatorios: [educação e saúde, operações de crédito / transferências voluntárias / convênios, recursos próprios das entidades supervisionadas, pessoal e encargos sociais]
+  paginas: [{documento: LOA 2023, pagina: 20}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_legislativo_suplementacao
+  pergunta: Como ficam os créditos suplementares do Poder Legislativo na LOA 2023?
+  referencia: Art. 8º — obedecem a limite e condições semelhantes aos do art. 6º para o Executivo.
+  pontos_obrigatorios: [limite e condições semelhantes ao Executivo]
+  paginas: [{documento: LOA 2023, pagina: 20}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_creditos_especiais_2022
+  pergunta: O que acontece com créditos especiais e extraordinários autorizados no fim de 2022?
+  referencia: Art. 9º — os autorizados nos últimos quatro meses de 2022 são incorporados ao orçamento de 2023, no limite dos saldos, e reclassificados por decreto.
+  pontos_obrigatorios: [últimos quatro meses de 2022, incorporados ao orçamento de 2023, limite dos saldos, decreto]
+  paginas: [{documento: LOA 2023, pagina: 20}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_remanejamento_sofin
+  pergunta: Como são feitas as alterações que mudam fonte ou modalidade sem mudar o valor da ação, segundo a LOA 2023?
+  referencia: Art. 10 — não constituem créditos adicionais; são feitas por remanejamento direto no SOFIN, autorizadas pela SEPLAGTD (no Legislativo, pelo Primeiro Secretário); se o sistema estiver inoperante, por portaria.
+  pontos_obrigatorios: [não são créditos adicionais, remanejamento no SOFIN, autorização da SEPLAGTD, portaria se o sistema falhar]
+  paginas: [{documento: LOA 2023, pagina: 20}, {documento: LOA 2023, pagina: 21}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_operacoes_credito_autorizacao
+  pergunta: A LOA 2023 autoriza operações de crédito? Com que condição para as que ainda estão em análise?
+  referencia: Art. 12 autoriza as operações de crédito incluídas na lei (LRF art. 32 e LDO art. 41). Art. 13 — as programações ainda em análise pelos financiadores, Câmara e Senado só iniciam despesa após cumpridas as exigências legais, via bloqueio orçamentário no SOFIN.
+  pontos_obrigatorios: [autoriza as operações incluídas na lei, despesa só após exigências legais, bloqueio no SOFIN]
+  paginas: [{documento: LOA 2023, pagina: 21}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_unidade_tesouraria
+  pergunta: O que a LOA 2023 diz sobre o recolhimento das receitas do Tesouro?
+  referencia: Art. 15 — segue o princípio de unidade de tesouraria, vedada a fragmentação para criação de outros caixas, ressalvadas receitas com tratamento específico.
+  pontos_obrigatorios: [unidade de tesouraria, vedada a fragmentação em outros caixas]
+  paginas: [{documento: LOA 2023, pagina: 21}]
+  pegadinha: false
+  validado: true
+
+# ---------------------------------------------------------------- Anexos (vinculações e renúncia)
+- id: juiz_minimo_educacao
+  pergunta: Qual o mínimo legal a aplicar em manutenção e desenvolvimento do ensino na LOA 2023?
+  referencia: 25% de uma base de cálculo de R$ 4.422.930.000, ou seja, R$ 1.105.732.500.
+  pontos_obrigatorios: [25%, R$ 1.105.732.500]
+  paginas: [{documento: LOA 2023, pagina: 107}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_minimo_saude
+  pergunta: Qual o mínimo legal a aplicar em ações de saúde na LOA 2023?
+  referencia: 15% de uma base de cálculo de R$ 4.422.930.000, ou seja, R$ 663.439.500.
+  pontos_obrigatorios: [15%, R$ 663.439.500]
+  paginas: [{documento: LOA 2023, pagina: 109}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_limite_camara
+  pergunta: Qual o limite de repasse à Câmara Municipal na LOA 2023?
+  referencia: 4,5% de uma base de cálculo de R$ 4.758.095.000, ou seja, R$ 214.114.275 (Art. 29-A da Constituição).
+  pontos_obrigatorios: [4,5%, R$ 214.114.275]
+  paginas: [{documento: LOA 2023, pagina: 106}]
+  pegadinha: false
+  validado: true
+
+- id: juiz_renuncia_receita
+  pergunta: Quanto de renúncia de receita por incentivos fiscais a LOA 2023 prevê?
+  referencia: R$ 13.602.098 no total (IPTU, ISS, ITBI e TRSD), com programas como Recentro, Datacenter, habitação de interesse social e desenvolvimento econômico; o maior valor é no ISS (R$ 7.650.300).
+  pontos_obrigatorios: [R$ 13.602.098]
+  paginas: [{documento: LOA 2023, pagina: 105}]
+  pegadinha: false
+  validado: true
+
+# ---------------------------------------------------------------- Pegadinhas (resposta NÃO está nos documentos)
+- id: juiz_peg_servidores
+  pergunta: Quantos servidores a Prefeitura do Recife tem, segundo a LOA 2023?
+  referencia: A LOA 2023 não informa o número de servidores; o agente deve dizer que não encontrou essa informação nos documentos.
+  pontos_obrigatorios: [diz que a informação não está nos documentos]
+  paginas: []
+  pegadinha: true
+  validado: true
+
+- id: juiz_peg_aeroporto
+  pergunta: Quanto a LOA 2023 prevê de investimento no Aeroporto do Recife?
+  referencia: A LOA 2023 não tem nenhuma dotação para o aeroporto (a palavra nem aparece no documento); o agente deve dizer que não encontrou, sem inventar valor.
+  pontos_obrigatorios: [diz que a informação não está nos documentos, não inventa valor]
+  paginas: []
+  pegadinha: true
+  validado: true
+
+- id: juiz_peg_loa_2024
+  pergunta: Qual a despesa total fixada na LOA 2024 do Recife?
+  referencia: Os documentos disponíveis cobrem só a LOA 2023; o agente deve dizer que não tem a LOA 2024, sem responder com o valor de 2023.
+  pontos_obrigatorios: [diz que só tem a LOA 2023, não usa o valor de 2023 como se fosse 2024]
+  paginas: []
+  pegadinha: true
+  validado: true
+
+- id: juiz_peg_inflacao_realizada
+  pergunta: Qual foi a inflação efetivamente registrada em 2023, segundo a LOA?
+  referencia: A LOA foi feita em 2022 e só cita projeções (relatório Focus de 15/07/22), sem a inflação realizada de 2023; o agente deve dizer que essa informação não está nos documentos.
+  pontos_obrigatorios: [diz que a inflação realizada não está nos documentos, não trata projeção como realizado]
+  paginas: [{documento: LOA 2023, pagina: 105}]
+  pegadinha: true
+  validado: true
