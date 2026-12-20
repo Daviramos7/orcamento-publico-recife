@@ -196,7 +196,7 @@ humanos mostrar.
   "passou".
 - Modelo do juiz: **`openai/gpt-oss-120b` no Groq**, de outro fornecedor que o agente (Gemini) para
   evitar autopreferência. O plano era `llama-3.3-70b-versatile`, mas ele saiu do catálogo do Groq
-  (404 em 20/12); o modelo foi passado por `JUIZ_MODEL`.
+  (404 em 20/12). Na rodada abaixo o modelo foi passado por `JUIZ_MODEL`; desde `9c4c86c` é o padrão.
 - Rodar: `docker compose run --rm -e JUIZ_MODEL=openai/gpt-oss-120b evals python evals/rodar_juiz.py --pausa 3`
   e depois `python -m orcamento.calibracao csv|medir ...` ([`calibracao.py`](../src/orcamento/calibracao.py)).
 
@@ -209,6 +209,13 @@ humanos mostrar.
 Os 3 erros (`juiz_saude_tesouro`, `juiz_excecoes_limite`, `juiz_operacoes_credito_autorizacao`) são
 **413 do Groq**: o plano gratuito aceita 8.000 tokens por minuto e esses prompts passaram disso (o agente
 buscou 2 ou 3 vezes e os trechos vieram repetidos). Ficaram sem veredito, não contam como acerto.
+
+**Rejulgamento dos 3 (`20261220-0442_juiz_*`)**, depois de tirar trechos duplicados em `extrair_trechos` e
+trocar o padrão do juiz para `gpt-oss-120b` (`9c4c86c`). O agente roda de novo, então as respostas não são
+as mesmas da rodada acima. `juiz_saude_tesouro` (fiel ✓, correta ✗, completa ✗) e `juiz_excecoes_limite`
+(✗ ✗ ✗) foram julgados. `juiz_operacoes_credito_autorizacao` continua com 413: o agente fez várias buscas
+com trechos **diferentes** (10.194 tokens), e deduplicar não basta. Caber exigiria cortar o tamanho dos
+trechos no prompt do juiz, o que muda o que ele vê; fica como limite registrado.
 
 **Calibração juiz × humano**
 
