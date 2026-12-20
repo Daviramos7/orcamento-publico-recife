@@ -237,6 +237,25 @@ com o JSON de cada rodada em `evals/resultados/`.
 > feitas depois de ver o erro. Não é uma medida de confiabilidade geral. As rodadas finais têm
 > uma repetição só.
 
+### ⚖️ LLM-as-a-Judge, calibrado contra rótulos humanos
+
+Para respostas em texto sobre a LOA 2023, um juiz LLM de **outro fornecedor** (`openai/gpt-oss-120b` no
+Groq; o agente é Gemini) avalia três critérios binários: **fiel** aos trechos, **correta** frente à
+referência e **completa** nos pontos obrigatórios. Saída JSON validada; resposta inválida conta como
+erro, nunca como acerto. Conjunto: 20 perguntas + 4 pegadinhas sem resposta nos documentos.
+
+Calibração com 12 respostas rotuladas às cegas pelo autor:
+
+| Critério | Acordo juiz × humano | Kappa |
+|---|---:|---:|
+| correta | 100% | 1,00 |
+| completa | 100% | 1,00 |
+| fiel | 75% | 0,00* |
+
+\* As 3 discordâncias têm a mesma causa: o agente disse "não tenho esse dado", e humano e juiz leram a
+rubrica de jeitos diferentes (recusa sem número é "fiel"?). Foi a calibração que achou a ambiguidade do prompt.
+Detalhes, amostragem e limites (n = 12, 1 repetição) em [`evals/README.md`](evals/README.md#llm-as-a-judge-s3-20122026).
+
 ## 🔁 Feedback
 
 O CLI do agente pede 👍/👎 e grava em `app.interacoes`: pergunta, tools e argumentos, resposta,

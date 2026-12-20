@@ -174,3 +174,75 @@ plural e lista). Falso positivo confirmado e corrigido no verificador depois da 
   (`python -m orcamento.feedback`).
 - Um modelo e uma máquina. Comparar com outro modelo, como o Groq `llama-3.3-70b-versatile`,
   exige só trocar o `.env`.
+
+## LLM-as-a-Judge (S3, 20/12/2026)
+
+Os casos de documento acima são conferidos por regra (número no gabarito SQL, citação por documento e
+página). Isso não mede se uma resposta em texto é **fiel aos trechos** nem se está **correta e completa**
+quando a redação muda. Para isso entrou um juiz LLM, e o juiz só vale o que a calibração contra rótulos
+humanos mostrar.
+
+**Como funciona**
+
+- Conjunto: [`rag_juiz.yaml`](rag_juiz.yaml), 20 perguntas sobre a LOA 2023 (artigos da lei e anexos de
+  vinculação e renúncia) + **4 pegadinhas** cuja resposta não está nos documentos (servidores, aeroporto,
+  LOA 2024, inflação realizada). Cada caso tem referência, pontos obrigatórios e página. As referências
+  foram conferidas pelo Claude contra o PDF (número e página na página citada; a tabela da p. 105 pela
+  imagem; as pegadinhas por busca no PDF inteiro).
+- Juiz: [`src/orcamento/juiz.py`](../src/orcamento/juiz.py) + prompt versionado
+  [`juiz_v1`](../src/orcamento/prompts/juiz_v1.md). Três critérios **binários**: `fiel` (tudo que a resposta
+  afirma está nos trechos), `correta` (bate com a referência no essencial), `completa` (cobre os pontos
+  obrigatórios). Temperatura 0, saída JSON validada; JSON inválido ou veredito incoerente vira erro, nunca
+  "passou".
+- Modelo do juiz: **`openai/gpt-oss-120b` no Groq**, de outro fornecedor que o agente (Gemini) para
+  evitar autopreferência. O plano era `llama-3.3-70b-versatile`, mas ele saiu do catálogo do Groq
+  (404 em 20/12); o modelo foi passado por `JUIZ_MODEL`.
+- Rodar: `docker compose run --rm -e JUIZ_MODEL=openai/gpt-oss-120b evals python evals/rodar_juiz.py --pausa 3`
+  e depois `python -m orcamento.calibracao csv|medir ...` ([`calibracao.py`](../src/orcamento/calibracao.py)).
+
+**Rodada (1 repetição, agente `gemini-3.5-flash-lite` prompt v1)** — `20261220-0413_juiz_*`
+
+| | Casos | Julgados | Erro do juiz | fiel | correta | completa |
+|---|---:|---:|---:|---:|---:|---:|
+| Juiz sobre os julgados | 24 | 21 | 3 | 14/21 | 14/21 | 12/21 |
+
+Os 3 erros (`juiz_saude_tesouro`, `juiz_excecoes_limite`, `juiz_operacoes_credito_autorizacao`) são
+**413 do Groq**: o plano gratuito aceita 8.000 tokens por minuto e esses prompts passaram disso (o agente
+buscou 2 ou 3 vezes e os trechos vieram repetidos). Ficaram sem veredito, não contam como acerto.
+
+**Calibração juiz × humano**
+
+O Davi rotulou **12 casos** às cegas (CSV sem o veredito do juiz). Amostra por regra fixa, antes de olhar
+vereditos: casos normais em posição ímpar no arquivo, sem os 3 com erro do juiz, + as 4 pegadinhas.
+Depois da primeira passada, o Claude apontou 4 rótulos que contradiziam a regra escrita (ex.: recusa sem
+número marcada como `fiel = n`; pegadinha respondida certo marcada como `correta = n`), sem dar a própria
+opinião sobre o conteúdo; o Davi corrigiu os 4. Rótulos finais em `20261220-0413_rotulos_davi.csv`;
+concordância em `..._calibracao.json`.
+
+| Critério | n | Acordo | Kappa de Cohen |
+|---|---:|---:|---:|
+| `correta` | 12 | **100%** | **1,00** |
+| `completa` | 12 | **100%** | **1,00** |
+| `fiel` | 12 | 75% | 0,00 |
+
+- **`fiel`: as 3 discordâncias são o mesmo padrão: o agente respondeu "não tenho esse dado".** A regra
+  humana foi "recusa não inventa nada, então é fiel"; o juiz tratou "a informação não existe" como afirmação
+  que precisa de apoio. Em 2 casos o dado **estava** nos trechos (`juiz_tesouro_vs_outras`: R$ 5.972.514.000 e
+  R$ 1.286.486.000; `juiz_creditos_especiais_2022`: o Art. 9º); no 3º (`juiz_minimo_educacao`) a busca não
+  trouxe o valor e o juiz reprovou porque "os trechos não confirmam a ausência". É **ambiguidade da
+  rubrica**, não ruído do juiz: o `juiz_v1` não diz como tratar recusa. Próximo passo: `juiz_v2` com essa
+  regra escrita, medido de novo.
+- **Kappa 0,00 em `fiel` não quer dizer "concordância ao acaso" aqui:** o humano marcou `s` nos 12, e sem
+  variação de um dos lados o kappa não tem o que medir. O número honesto para esse critério é o acordo
+  (75%) mais a explicação acima.
+- **Achado sobre o agente:** dos 12 casos rotulados, o agente recusou 4 perguntas que tinham resposta na
+  LOA. Em 2 o dado estava nos trechos e ele não usou (recusa indevida); em 2 a busca não trouxe a página
+  certa (`juiz_maior_funcao_tesouro`, p. 15; `juiz_minimo_educacao`, p. 107). Nenhum dos 12 inventou número.
+  O erro do agente nos documentos é **recusar demais**, não alucinar.
+
+**Limites**
+
+- n = 12 na calibração e 1 repetição na rodada: intervalo largo, serve para achar padrão, não para cravar
+  taxa. Kappa 1,00 em 12 casos é sinal bom, não prova.
+- Um rotulador só (sem concordância entre humanos) e referências escritas pelo Claude.
+- O juiz não roda no app; é avaliação offline.

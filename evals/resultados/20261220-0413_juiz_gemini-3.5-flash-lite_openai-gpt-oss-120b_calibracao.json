@@ -1,0 +1,41 @@
+{
+  "casos_avaliados": 12,
+  "casos_sem_veredito": 3,
+  "casos_sem_rotulo": 9,
+  "criterios": {
+    "fiel": {
+      "n": 12,
+      "acordo_pct": 75.0,
+      "kappa": 0.0,
+      "discordancias": [
+        {
+          "id": "juiz_tesouro_vs_outras",
+          "juiz": false,
+          "humano": true
+        },
+        {
+          "id": "juiz_creditos_especiais_2022",
+          "juiz": false,
+          "humano": true
+        },
+        {
+          "id": "juiz_minimo_educacao",
+          "juiz": false,
+          "humano": true
+        }
+      ]
+    },
+    "correta": {
+      "n": 12,
+      "acordo_pct": 100.0,
+      "kappa": 1.0,
+      "discordancias": []
+    },
+    "completa": {
+      "n": 12,
+      "acordo_pct": 100.0,
+      "kappa": 1.0,
+      "discordancias": []
+    }
+  }
+}
