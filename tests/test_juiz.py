@@ -155,6 +155,61 @@ def test_interpretar_rejeita_tipo_errado(campo, valor_errado):
         interpretar(json.dumps(payload))
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        # completa=true com faltou não vazio
+        {
+            "fiel": True,
+            "fiel_problema": None,
+            "correta": True,
+            "completa": True,
+            "faltou": ["ponto que não deveria estar aqui"],
+        },
+        # completa=false com faltou vazio
+        {
+            "fiel": True,
+            "fiel_problema": None,
+            "correta": True,
+            "completa": False,
+            "faltou": [],
+        },
+        # completa=false com faltou apenas espaços
+        {
+            "fiel": True,
+            "fiel_problema": None,
+            "correta": True,
+            "completa": False,
+            "faltou": ["   "],
+        },
+        # fiel=true com fiel_problema preenchido
+        {
+            "fiel": True,
+            "fiel_problema": "Inventou um percentual.",
+            "correta": True,
+            "completa": True,
+            "faltou": [],
+        },
+    ],
+)
+def test_interpretar_rejeita_veredito_incoerente(payload):
+    with pytest.raises(JuizErro, match="incoerente"):
+        interpretar(json.dumps(payload))
+
+
+def test_interpretar_aceita_fiel_true_com_fiel_problema_vazio():
+    bruto = json.dumps({
+        "fiel": True,
+        "fiel_problema": "",
+        "correta": True,
+        "completa": True,
+        "faltou": [],
+    })
+    v = interpretar(bruto)
+    assert v.fiel is True
+    assert v.fiel_problema == ""
+
+
 def test_julgar_envia_temperature_zero_modelo_e_todos_os_campos(monkeypatch):
     monkeypatch.setenv("JUIZ_MODEL", "modelo-do-env")
     retorno = _resposta_llm(json.dumps({

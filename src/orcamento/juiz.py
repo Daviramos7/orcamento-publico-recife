@@ -133,6 +133,13 @@ def interpretar(texto: str) -> Veredito:
     if not isinstance(faltou, list) or not all(isinstance(item, str) for item in faltou):
         raise JuizErro("Campo 'faltou' deve ser uma lista de strings.")
 
+    if dados["completa"] and faltou:
+        raise JuizErro("Veredito incoerente: 'completa' é true, mas 'faltou' não está vazio.")
+    if not dados["completa"] and not any(item.strip() for item in faltou):
+        raise JuizErro("Veredito incoerente: 'completa' é false, mas 'faltou' está vazio.")
+    if dados["fiel"] and fiel_problema is not None and fiel_problema.strip():
+        raise JuizErro("Veredito incoerente: 'fiel' é true, mas 'fiel_problema' está preenchido.")
+
     return Veredito(
         fiel=dados["fiel"],
         fiel_problema=fiel_problema,
